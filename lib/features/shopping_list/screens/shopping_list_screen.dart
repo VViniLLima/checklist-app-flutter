@@ -724,6 +724,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     String pUnit = item?.priceUnit ?? 'und';
 
     final formKey = GlobalKey<FormState>();
+    final nameFocusNode = FocusNode();
+    final priceFocusNode = FocusNode();
 
     showModalBottomSheet(
       context: context,
@@ -830,7 +832,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                       ),
                       IconButton(
                         icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () {
+                          nameFocusNode.dispose();
+                          priceFocusNode.dispose();
+                          Navigator.pop(context);
+                        },
                       ),
                     ],
                   ),
@@ -841,7 +847,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                     prefixIcon: Icons.shopping_basket_outlined,
                     child: TextFormField(
                       controller: nameController,
-                      autofocus: true,
+                      focusNode: nameFocusNode,
+                      autofocus: !isEditing,
                       decoration: const InputDecoration(
                         hintText: 'Ex: Arroz, Feijão...',
                         border: InputBorder.none,
@@ -941,6 +948,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                           prefixIcon: Icons.attach_money_rounded,
                           child: TextField(
                             controller: priceController,
+                            focusNode: priceFocusNode,
+                            autofocus: isEditing,
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
@@ -1083,6 +1092,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                         );
                       }
                       Navigator.pop(context);
+                      nameFocusNode.dispose();
+                      priceFocusNode.dispose();
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: colorScheme.secondary,
