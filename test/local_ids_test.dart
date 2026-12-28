@@ -117,6 +117,7 @@ void main() {
         hasLength(1),
       );
       await controller.editItem(controller.allItems.single.id, name: 'Uva');
+      await settle();
 
       expect(database.lists[copy.id]?['origem'], 'duplicada');
       expect(database.itemsOf(copy.id).single['nome'], 'Uva');
@@ -134,6 +135,7 @@ void main() {
 
       await controller.removeItem(item.id);
       await controller.restoreItem(item);
+      await settle();
 
       final restored = controller.allItems.single;
       expect(database.items[item.id]?['removido'], true);

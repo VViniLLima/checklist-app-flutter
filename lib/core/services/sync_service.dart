@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../../features/shopping_list/models/pending_operation.dart';
 import '../../features/shopping_list/models/shopping_item.dart';
 import '../../features/shopping_list/data/sync_queue_repository.dart';
@@ -14,46 +15,74 @@ final _uuidRegex = RegExp(
 /// Returns true if [value] is a valid UUID string.
 bool _isValidUuid(String value) => _uuidRegex.hasMatch(value);
 
-/// Service responsible for managing offline-to-online sync of shopping list operations.
+/// Envia ao Supabase as alterações feitas no aparelho, na ordem em que ocorreram.
 ///
-/// Listens to connectivity changes and processes the pending operations queue
-/// sequentially when the device comes back online.
+/// Toda alteração entra na fila antes de ser enviada e só sai dela quando o
+/// banco confirma. Uma falha pode ser:
+/// - **temporária** (rede, servidor fora do ar, sessão expirada): a fila para e
+///   tenta de novo com intervalos crescentes, sem limite de tentativas;
+/// - **definitiva** (o banco recusou): a operação fica guardada com o motivo.
+///   As que dependem dela esperam, e as demais continuam.
 class SyncService extends ChangeNotifier {
-  static const int maxRetries = 3;
+  static const _requestTimeout = Duration(seconds: 30);
 
   final SyncQueueRepository _queueRepo;
   final dynamic _supabaseService; // Use dynamic to allow mocking in tests
   final Connectivity _connectivity;
+  final Duration Function(int attempt) _retryDelay;
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
-  bool _isProcessing = false;
+  Future<void>? _processing;
+  bool _runAgain = false;
+  Timer? _retryTimer;
+  bool _isDisposed = false;
 
   /// Conta conectada. Só as operações dela são enviadas.
   String? _currentUserId;
 
-  SyncStatusState _status = SyncStatusState.idle;
   int _pendingCount = 0;
+  int _failedCount = 0;
   String? _lastError;
 
   // Getters for UI
-  SyncStatusState get status => _status;
+  SyncStatusState get status => _processing != null
+      ? SyncStatusState.syncing
+      : _failedCount > 0
+      ? SyncStatusState.error
+      : SyncStatusState.idle;
+
+  /// Alterações que ainda serão enviadas.
   int get pendingCount => _pendingCount;
+
+  /// Alterações recusadas pelo banco, guardadas para nova tentativa.
+  int get failedCount => _failedCount;
+
+  /// Motivo da recusa mais antiga.
   String? get lastError => _lastError;
 
   SyncService({
     required SyncQueueRepository queueRepo,
     required dynamic supabaseService,
     Connectivity? connectivity,
+    Duration Function(int attempt)? retryDelay,
   }) : _queueRepo = queueRepo,
        _supabaseService = supabaseService,
-       _connectivity = connectivity ?? Connectivity();
+       _connectivity = connectivity ?? Connectivity(),
+       _retryDelay = retryDelay ?? defaultRetryDelay;
+
+  /// 5 s, 10 s, 20 s... até 5 minutos.
+  static Duration defaultRetryDelay(int attempt) =>
+      Duration(seconds: (5 * (1 << (attempt - 1).clamp(0, 6))).clamp(5, 300));
 
   /// Initializes the service and starts listening to connectivity changes.
+  ///
+  /// O que foi recusado antes ganha uma nova chance a cada abertura do app,
+  /// pois uma atualização do app ou do banco pode ter resolvido a causa.
   Future<void> initialize() async {
-    await _updatePendingCount();
     _connectivitySub = _connectivity.onConnectivityChanged.listen(
       _onConnectivityChanged,
     );
+    await retryFailed();
   }
 
   /// Informa a conta conectada (nulo ao sair) e envia o que ela tem pendente.
@@ -63,12 +92,179 @@ class SyncService extends ChangeNotifier {
   void setCurrentUser(String? userId) {
     if (_currentUserId == userId) return;
     _currentUserId = userId;
-    unawaited(_updatePendingCount());
-    if (userId != null) unawaited(processQueue());
+    _retryTimer?.cancel();
+    unawaited(_refreshCounts());
+    unawaited(processQueue());
   }
 
-  /// Operações que a conta conectada pode enviar, em ordem.
-  Future<List<PendingOperation>> _loadSendableQueue() async {
+  /// Tenta enviar novamente as alterações recusadas pelo banco.
+  Future<void> retryFailed() async {
+    await _queueRepo.transform(
+      (queue) => [for (final op in queue) op.hasFailed ? op.cleared() : op],
+    );
+    await _refreshCounts();
+    unawaited(processQueue());
+  }
+
+  /// Enqueues a new operation for sync.
+  Future<bool> enqueue(PendingOperation operation) => enqueueAll([operation]);
+
+  /// Coloca as operações na fila, em ordem, e inicia o envio se houver conexão.
+  ///
+  /// Retorna se há conexão, ou seja, se o envio já pode começar.
+  Future<bool> enqueueAll(List<PendingOperation> operations) async {
+    await _queueRepo.transform(
+      (queue) => operations.fold(
+        queue,
+        (queue, op) => _append(
+          queue,
+          op.ownerId == null ? op.copyWith(ownerId: _currentUserId) : op,
+        ),
+      ),
+    );
+    await _refreshCounts();
+
+    final online = await _isOnline();
+    // Durante o intervalo entre tentativas, a nova operação espera junto
+    if (online && !(_retryTimer?.isActive ?? false)) unawaited(processQueue());
+    return online;
+  }
+
+  /// Envia as operações pendentes. Se um envio já estiver em andamento, espera
+  /// por ele.
+  Future<void> processQueue() {
+    if (_processing case final current?) {
+      _runAgain = true;
+      return current;
+    }
+    if (_currentUserId == null) return Future.value();
+    _retryTimer?.cancel();
+    return _processing = _processLoop();
+  }
+
+  Future<void> _processLoop() async {
+    try {
+      // O `await` inicial garante que `_processing` já foi definido ao terminar
+      await Future<void>.value();
+      if (!_isDisposed) notifyListeners();
+      do {
+        _runAgain = false;
+        if (!await _isOnline() || !await _sendPending()) break;
+      } while (_runAgain);
+    } finally {
+      _processing = null;
+    }
+    await _refreshCounts();
+  }
+
+  /// Retorna falso se parou por uma falha temporária.
+  Future<bool> _sendPending() async {
+    while (true) {
+      final userId = _currentUserId;
+      final operation = _nextOperation(await _loadUserQueue());
+      if (operation == null) return true;
+
+      try {
+        await _processOperation(operation).timeout(_requestTimeout);
+        await _queueRepo.remove(operation.id);
+        debugPrint('SyncService: Synced ${operation.type.name}');
+      } catch (e) {
+        // A falha pode ter vindo da troca de conta durante o envio
+        if (userId != _currentUserId) continue;
+
+        debugPrint('SyncService: Failed to sync ${operation.type.name}: $e');
+        if (_isPermanent(e)) {
+          await _queueRepo.replace(operation.copyWith(error: e.toString()));
+        } else {
+          final attempt = operation.retryCount + 1;
+          await _queueRepo.replace(operation.copyWith(retryCount: attempt));
+          _scheduleRetry(attempt);
+          return false;
+        }
+      }
+      await _refreshCounts();
+    }
+  }
+
+  void _scheduleRetry(int attempt) {
+    _retryTimer?.cancel();
+    if (_isDisposed) return;
+    _retryTimer = Timer(_retryDelay(attempt), () => unawaited(processQueue()));
+  }
+
+  /// Se o banco recusou a operação e repeti-la teria o mesmo resultado.
+  static bool _isPermanent(Object error) {
+    // Dados inválidos na própria operação (ex.: campo ausente)
+    if (error is Error || error is FormatException) return true;
+    if (error is! PostgrestException) return false;
+    // Sem sessão válida, a permissão é negada à tabela inteira. Com a sessão
+    // renovada, o envio funciona.
+    if (error.message.startsWith('permission denied')) return false;
+    // 22 e 23: dado inválido ou restrição; 42: permissão ou estrutura;
+    // P0: exceção de gatilho; PGRST1 e PGRST2: requisição ou esquema
+    return RegExp(r'^(22|23|42|P0|PGRST[12])').hasMatch(error.code ?? '');
+  }
+
+  /// Primeira operação que pode ser enviada agora.
+  ///
+  /// Pula as recusadas e as que dependem delas: alterar um registro que não
+  /// chegou a ser criado não gera erro no banco, e a alteração se perderia.
+  static PendingOperation? _nextOperation(List<PendingOperation> queue) {
+    final missing = <String?>{}; // registros cuja criação não foi aceita
+    final waiting = <String?>{}; // registros com alteração anterior parada
+    for (final op in queue) {
+      final isBlocked =
+          op.hasFailed ||
+          missing.contains(op.targetId) ||
+          waiting.contains(op.targetId) ||
+          op.requiredIds.any(missing.contains);
+      if (!isBlocked) return op;
+      (op.isCreate ? missing : waiting).add(op.targetId);
+    }
+    return null;
+  }
+
+  /// Acrescenta [op] à fila. Uma exclusão torna desnecessário o que estava
+  /// parado para o mesmo registro.
+  static List<PendingOperation> _append(
+    List<PendingOperation> queue,
+    PendingOperation op,
+  ) {
+    if (!op.isDelete) return [...queue, op];
+
+    final id = op.targetId;
+    final wasRefused = queue.any(
+      (o) => o.isCreate && o.hasFailed && o.targetId == id,
+    );
+    if (!wasRefused) {
+      return [
+        for (final o in queue)
+          if (!(o.hasFailed && o.targetId == id)) o,
+        op,
+      ];
+    }
+
+    // O registro nunca existiu no banco: não há o que excluir lá
+    if (op.type == PendingOperationType.deleteCategory) {
+      return [
+        for (final o in queue)
+          if (o.targetId != id)
+            o.requiredIds.contains(id)
+                ? o.copyWith(payload: {...o.payload}..remove('categoryId'))
+                : o,
+      ];
+    }
+    final gone = <String?>{id};
+    return queue.where((o) {
+      final isGone =
+          gone.contains(o.targetId) || o.requiredIds.any(gone.contains);
+      if (isGone && o.isCreate) gone.add(o.targetId);
+      return !isGone;
+    }).toList();
+  }
+
+  /// Operações da conta conectada, em ordem.
+  Future<List<PendingOperation>> _loadUserQueue() async {
     final userId = _currentUserId;
     if (userId == null) return [];
     return (await _queueRepo.loadQueue())
@@ -76,111 +272,9 @@ class SyncService extends ChangeNotifier {
         .toList();
   }
 
-  /// Enqueues a new operation for sync.
-  Future<void> enqueue(PendingOperation operation) => enqueueAll([operation]);
-
-  /// Enqueues several operations for sync, preserving their order.
-  Future<void> enqueueAll(List<PendingOperation> operations) async {
-    if (operations.isEmpty) return;
-    await _queueRepo.enqueueAll([
-      for (final op in operations)
-        op.ownerId == null ? op.copyWith(ownerId: _currentUserId) : op,
-    ]);
-    await _updatePendingCount();
-    for (final operation in operations) {
-      debugPrint(
-        'SyncService: Enqueued operation ${operation.id} (${operation.type})',
-      );
-    }
-
-    // If we're online, try to process immediately
+  Future<bool> _isOnline() async {
     final results = await _connectivity.checkConnectivity();
-    final isOnline =
-        results.isNotEmpty && results.last != ConnectivityResult.none;
-    if (isOnline) {
-      unawaited(processQueue());
-    }
-  }
-
-  /// Processes all pending operations in the queue sequentially.
-  Future<void> processQueue() async {
-    if (_isProcessing) {
-      debugPrint('SyncService: Already processing queue, skipping');
-      return;
-    }
-    if (_currentUserId == null) return;
-
-    final results = await _connectivity.checkConnectivity();
-    final isOnline =
-        results.isNotEmpty && results.last != ConnectivityResult.none;
-    if (!isOnline) {
-      debugPrint('SyncService: Offline, skipping queue processing');
-      return;
-    }
-    // Another call may have started while connectivity was being checked
-    if (_isProcessing) return;
-
-    _isProcessing = true;
-    _setStatus(SyncStatusState.syncing);
-    _lastError = null;
-
-    try {
-      var queue = await _loadSendableQueue();
-      debugPrint('SyncService: Processing ${queue.length} pending operations');
-
-      // Reads the queue again after each operation, so that operations enqueued
-      // in the meantime are processed too.
-      while (queue.isNotEmpty) {
-        final operation = queue.first;
-        try {
-          await _processOperation(operation);
-          await _queueRepo.remove(operation.id);
-          await _updatePendingCount();
-          debugPrint(
-            'SyncService: Successfully synced operation ${operation.id}',
-          );
-          queue = await _loadSendableQueue();
-        } catch (e) {
-          debugPrint(
-            'SyncService: Failed to sync operation ${operation.id}: $e',
-          );
-
-          if (operation.retryCount >= maxRetries) {
-            // Max retries reached, mark as permanently failed
-            _lastError = 'Falha ao sincronizar: ${operation.type.name}';
-            _setStatus(SyncStatusState.error);
-            debugPrint(
-              'SyncService: Max retries reached for ${operation.id}, marking as failed',
-            );
-            // Remove from queue so we don't keep retrying
-            await _queueRepo.remove(operation.id);
-            await _updatePendingCount();
-            // Keep the error status so the failure is not hidden
-          } else {
-            // Increment retry count and re-enqueue
-            await _queueRepo.updateRetryCount(
-              operation.id,
-              operation.retryCount + 1,
-            );
-            debugPrint(
-              'SyncService: Incremented retry count for ${operation.id} to ${operation.retryCount + 1}',
-            );
-            // Reset status to idle since we'll retry on next connectivity event
-            _setStatus(SyncStatusState.idle);
-          }
-          // Stop processing on first error to avoid cascading failures
-          break;
-        }
-      }
-
-      // If we processed everything without errors, go back to idle
-      final remainingQueue = await _loadSendableQueue();
-      if (remainingQueue.isEmpty && _status != SyncStatusState.error) {
-        _setStatus(SyncStatusState.idle);
-      }
-    } finally {
-      _isProcessing = false;
-    }
+    return results.isNotEmpty && results.last != ConnectivityResult.none;
   }
 
   /// Processes a single operation.
@@ -216,15 +310,10 @@ class SyncService extends ChangeNotifier {
     }
   }
 
-  /// ID of the record to create. Operations enqueued by older versions stored it
-  /// as `tempId`, and the local data still uses that value.
-  String _recordId(Map<String, dynamic> payload) =>
-      (payload['id'] ?? payload['tempId']) as String;
-
   /// Processes a createList operation.
   Future<void> _processCreateList(PendingOperation operation) async {
     final payload = operation.payload;
-    final id = _recordId(payload);
+    final id = operation.targetId!;
 
     if (!_isValidUuid(id)) {
       debugPrint(
@@ -287,7 +376,7 @@ class SyncService extends ChangeNotifier {
       return;
     }
 
-    final id = _recordId(payload);
+    final id = operation.targetId!;
     await _supabaseService.insertCategory(
       id: id,
       listId: listId,
@@ -380,7 +469,7 @@ class SyncService extends ChangeNotifier {
         ? DateTime.parse(completoEmStr)
         : null;
 
-    final id = _recordId(payload);
+    final id = operation.targetId!;
     await _supabaseService.insertItem(
       id: id,
       listId: listId,
@@ -465,26 +554,24 @@ class SyncService extends ChangeNotifier {
   void _onConnectivityChanged(List<ConnectivityResult> results) {
     final result = results.isNotEmpty ? results.last : ConnectivityResult.none;
     debugPrint('SyncService: Connectivity changed to ${result.name}');
-    if (result != ConnectivityResult.none && !_isProcessing) {
-      unawaited(processQueue());
-    }
+    if (result != ConnectivityResult.none) unawaited(processQueue());
   }
 
-  /// Updates the pending count from the repository.
-  Future<void> _updatePendingCount() async {
-    final queue = await _loadSendableQueue();
-    _pendingCount = queue.length;
-    notifyListeners();
-  }
-
-  /// Updates the sync status and notifies listeners.
-  void _setStatus(SyncStatusState newStatus) {
-    _status = newStatus;
+  /// Atualiza as contagens e avisa a interface.
+  Future<void> _refreshCounts() async {
+    final queue = await _loadUserQueue();
+    if (_isDisposed) return;
+    final failed = queue.where((op) => op.hasFailed);
+    _failedCount = failed.length;
+    _pendingCount = queue.length - _failedCount;
+    _lastError = failed.isEmpty ? null : failed.first.error;
     notifyListeners();
   }
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _retryTimer?.cancel();
     _connectivitySub?.cancel();
     super.dispose();
   }

@@ -10,7 +10,19 @@ const _uuid = Uuid();
 /// ID único para uma operação da fila.
 String newOperationId() => 'op-${_uuid.v4()}';
 
-int _toCents(double value) => (value * 100).round();
+/// Alteração a ser enviada ao banco.
+PendingOperation syncOperation(
+  PendingOperationType type,
+  Map<String, dynamic> payload,
+) => PendingOperation(
+  id: newOperationId(),
+  type: type,
+  payload: payload,
+  timestamp: DateTime.now(),
+);
+
+/// Valor em centavos (ex.: 2.50 → 250).
+int toCents(double value) => (value * 100).round();
 
 /// Cor no formato `#RRGGBB`.
 String _corHex(Category category) =>
@@ -21,57 +33,42 @@ PendingOperation createListOperation(
   ShoppingList list, {
   required String userId,
   String origem = 'manual',
-}) => PendingOperation(
-  id: newOperationId(),
-  type: PendingOperationType.createList,
-  payload: {
-    'id': list.id,
-    'userId': userId,
-    'name': list.name,
-    'origem': origem,
-  },
-  timestamp: DateTime.now(),
-);
+}) => syncOperation(PendingOperationType.createList, {
+  'id': list.id,
+  'userId': userId,
+  'name': list.name,
+  'origem': origem,
+});
 
 /// Cria a categoria no banco com o mesmo ID usado no aparelho.
 PendingOperation createCategoryOperation(Category category, String listId) =>
-    PendingOperation(
-      id: newOperationId(),
-      type: PendingOperationType.createCategory,
-      payload: {
-        'id': category.id,
-        'listId': listId,
-        'name': category.name,
-        'corHex': _corHex(category),
-        'ordem': category.sortOrder,
-        'colapsada': category.isCollapsed,
-      },
-      timestamp: DateTime.now(),
-    );
+    syncOperation(PendingOperationType.createCategory, {
+      'id': category.id,
+      'listId': listId,
+      'name': category.name,
+      'corHex': _corHex(category),
+      'ordem': category.sortOrder,
+      'colapsada': category.isCollapsed,
+    });
 
 /// Cria o item no banco com o mesmo ID usado no aparelho.
 PendingOperation createItemOperation(ShoppingItem item, String listId) =>
-    PendingOperation(
-      id: newOperationId(),
-      type: PendingOperationType.createItem,
-      payload: {
-        'id': item.id,
-        'listId': listId,
-        'categoryId': item.categoryId,
-        'nome': item.name,
-        // O banco exige quantidade maior que zero; itens antigos podem ter zero
-        'quantidadeCompra': item.quantityValue > 0 ? item.quantityValue : 1.0,
-        'unidadeCompra': item.quantityUnit,
-        'precoCentavos': _toCents(item.priceValue),
-        'unidadePreco': item.priceUnit,
-        'totalCentavos': _toCents(item.totalValue),
-        'completo': item.isChecked,
-        'completoEm': item.checkedAt?.toUtc().toIso8601String(),
-        'origem': item.origem.name,
-        'ordem': item.ordemDb,
-      },
-      timestamp: DateTime.now(),
-    );
+    syncOperation(PendingOperationType.createItem, {
+      'id': item.id,
+      'listId': listId,
+      'categoryId': item.categoryId,
+      'nome': item.name,
+      // O banco exige quantidade maior que zero; itens antigos podem ter zero
+      'quantidadeCompra': item.quantityValue > 0 ? item.quantityValue : 1.0,
+      'unidadeCompra': item.quantityUnit,
+      'precoCentavos': toCents(item.priceValue),
+      'unidadePreco': item.priceUnit,
+      'totalCentavos': toCents(item.totalValue),
+      'completo': item.isChecked,
+      'completoEm': item.checkedAt?.toUtc().toIso8601String(),
+      'origem': item.origem.name,
+      'ordem': item.ordemDb,
+    });
 
 /// Operações para enviar uma lista inteira, na ordem exigida pelo banco:
 /// lista, categorias e itens.

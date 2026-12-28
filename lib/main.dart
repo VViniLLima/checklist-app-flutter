@@ -9,6 +9,7 @@ import 'features/splash/screens/splash_screen.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/services/user_identity_service.dart';
+import 'core/widgets/sync_on_resume.dart';
 //import 'package:google_fonts/google_fonts.dart';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -69,28 +70,30 @@ class MyApp extends StatelessWidget {
         syncQueueRepository: syncQueueRepository,
         userIdentityService: userIdentityService,
       ),
-      child: Consumer<ThemeController>(
-        builder: (context, themeController, child) {
-          return MaterialApp(
-            title: 'Lista de Compras',
-            scaffoldMessengerKey: scaffoldMessengerKey,
-            theme: AppTheme.light,
-            darkTheme: AppTheme.dark,
-            themeMode: themeController.themeMode,
-            debugShowCheckedModeBanner: false,
-            builder: (context, child) {
-              return AnimatedTheme(
-                data: themeController.themeMode == ThemeMode.dark
-                    ? AppTheme.dark
-                    : AppTheme.light,
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-                child: child!,
-              );
-            },
-            home: const SplashScreen(),
-          );
-        },
+      child: SyncOnResume(
+        child: Consumer<ThemeController>(
+          builder: (context, themeController, child) {
+            return MaterialApp(
+              title: 'Lista de Compras',
+              scaffoldMessengerKey: scaffoldMessengerKey,
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              themeMode: themeController.themeMode,
+              debugShowCheckedModeBanner: false,
+              builder: (context, child) {
+                return AnimatedTheme(
+                  data: themeController.themeMode == ThemeMode.dark
+                      ? AppTheme.dark
+                      : AppTheme.light,
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeInOut,
+                  child: child!,
+                );
+              },
+              home: const SplashScreen(),
+            );
+          },
+        ),
       ),
     );
   }

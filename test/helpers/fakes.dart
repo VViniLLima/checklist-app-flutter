@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:checklist_app/features/shopping_list/services/supabase_list_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 /// Conectividade controlada pelo teste. Começa offline.
 class FakeConnectivity implements Connectivity {
@@ -43,8 +44,32 @@ class FakeDatabase implements SupabaseListService {
   List<Map<String, Object?>> itemsOf(String listId) =>
       items.values.where((i) => i['lista_id'] == listId).toList();
 
-  void _require(bool condition, String message) {
-    if (!condition) throw Exception(message);
+  /// Nomes que o banco recusa, para simular uma restrição.
+  final refusedNames = <String>{};
+
+  /// Quantas gravações foram tentadas.
+  int requests = 0;
+
+  /// Permite simular falhas: recebe o número da tentativa, a partir de 1.
+  void Function(int request)? onRequest;
+
+  /// Simula uma resposta perdida: a gravação ocorre, mas o app não fica sabendo.
+  bool loseNextResponse = false;
+
+  void _begin() {
+    requests++;
+    if (!connectivity.online) throw Exception('sem conexão');
+    onRequest?.call(requests);
+  }
+
+  void _end() {
+    if (!loseNextResponse) return;
+    loseNextResponse = false;
+    throw TimeoutException('resposta perdida');
+  }
+
+  void _require(bool condition, String message, [String code = '23503']) {
+    if (!condition) throw PostgrestException(message: message, code: code);
   }
 
   @override
@@ -56,12 +81,18 @@ class FakeDatabase implements SupabaseListService {
     String moeda = 'BRL',
     String origem = 'manual',
   }) async {
-    _require(connectivity.online, 'sem conexão');
-    _require(userId == currentUserId, 'violates row-level security policy');
+    _begin();
+    _require(!refusedNames.contains(name), 'recusado', '23514');
+    _require(
+      userId == currentUserId,
+      'violates row-level security policy',
+      '42501',
+    );
     lists.putIfAbsent(
       id,
       () => {'usuario_id': userId, 'nome': name, 'origem': origem},
     );
+    _end();
   }
 
   @override
@@ -73,16 +104,19 @@ class FakeDatabase implements SupabaseListService {
     required int ordem,
     bool colapsada = false,
   }) async {
-    _require(connectivity.online, 'sem conexão');
+    _begin();
+    _require(!refusedNames.contains(name), 'recusado', '23514');
     _require(lists.containsKey(listId), 'lista inexistente');
     _require(
       lists[listId]!['usuario_id'] == currentUserId,
       'violates row-level security policy',
+      '42501',
     );
     categories.putIfAbsent(
       id,
       () => {'lista_id': listId, 'nome': name, 'cor_hex': corHex},
     );
+    _end();
   }
 
   @override
@@ -103,13 +137,15 @@ class FakeDatabase implements SupabaseListService {
     String? descricao,
     String? refeicaoOrigemResumo,
   }) async {
-    _require(connectivity.online, 'sem conexão');
+    _begin();
+    _require(!refusedNames.contains(nome), 'recusado', '23514');
     _require(lists.containsKey(listId), 'lista inexistente');
     _require(
       lists[listId]!['usuario_id'] == currentUserId,
       'violates row-level security policy',
+      '42501',
     );
-    _require(quantidadeCompra > 0, 'quantidade inválida');
+    _require(quantidadeCompra > 0, 'quantidade inválida', '23514');
     _require(
       categoryId == null || categories[categoryId]?['lista_id'] == listId,
       'categoria de outra lista',
@@ -118,6 +154,7 @@ class FakeDatabase implements SupabaseListService {
       id,
       () => {'lista_id': listId, 'categoria_id': categoryId, 'nome': nome},
     );
+    _end();
   }
 
   @override
@@ -136,14 +173,45 @@ class FakeDatabase implements SupabaseListService {
     int? ordem,
     String? descricao,
   }) async {
-    _require(connectivity.online, 'sem conexão');
+    _begin();
     if (nome != null) items[itemId]?['nome'] = nome;
+    if (completo != null) items[itemId]?['completo'] = completo;
+    _end();
   }
 
   @override
   Future<void> softDeleteItem(String itemId) async {
-    _require(connectivity.online, 'sem conexão');
+    _begin();
     items[itemId]?['removido'] = true;
+  }
+
+  @override
+  Future<void> updateCategoryName(String categoryId, String newName) async {
+    _begin();
+    categories[categoryId]?['nome'] = newName;
+    _end();
+  }
+
+  @override
+  Future<void> deleteCategory(String categoryId) async {
+    _begin();
+    categories.remove(categoryId);
+    _end();
+  }
+
+  @override
+  Future<void> updateListName(String listId, String newName) async {
+    _begin();
+    lists[listId]?['nome'] = newName;
+    _end();
+  }
+
+  @override
+  Future<void> deleteList(String listId) async {
+    _begin();
+    lists.remove(listId);
+    items.removeWhere((_, item) => item['lista_id'] == listId);
+    _end();
   }
 
   @override

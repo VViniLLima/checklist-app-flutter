@@ -74,7 +74,7 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 | **Importação do plano alimentar** | Seleção e envio do PDF, escolha das refeições, remoção de itens repetidos e criação da lista com categorias | O serviço de extração não está neste repositório e o endereço é um IP de rede local fixo no código. As quantidades do plano são ignoradas (todo item entra como 1 und), e os itens não são marcados com origem `llm` |
 | **Formatos de arquivo** | PDF | A tela inicial anuncia DOC, DOCX e Excel, que não são aceitos |
 | **Sincronização** | Envio de listas, categorias e itens ao Supabase, com fila para falhas | Não há leitura da nuvem: em outro aparelho, as listas não aparecem. Favoritos e a reordenação automática de categorias ficam só no aparelho |
-| **Status da sincronização** | `SyncService` expõe estado, pendências e último erro | Nenhuma tela mostra essas informações |
+| **Status da sincronização** | `SyncService` expõe estado, pendências, falhas e último erro | Nenhuma tela mostra essas informações |
 | **Finalização na nuvem** | Atualiza a lista e grava em `historico_de_listas` | Não é atômica, não entra na fila offline e grava os snapshots de itens e lista vazios |
 | **Login** | E-mail/senha e Google (na tela de entrada) | "Esqueceu a senha?", Apple e o botão Google do cadastro mostram "Coming soon" |
 | **Configurações** | Perfil, tema e sessão | Pagamento, Notificações, Central de ajuda, Sobre e Privacidade não têm ação |
@@ -86,7 +86,6 @@ Identificados por leitura do código e do esquema do banco. A numeração segue 
 
 | ID | Problema | Impacto |
 |---|---|---|
-| **B5** | Após falhas repetidas, a operação é removida da fila. O `SyncService` registra o erro, mas nenhuma tela o mostra | Perda silenciosa de alterações pendentes |
 | **B6** | Atualizações com valor nulo não são enviadas | Mover um item para "Sem categoria" não atualiza a nuvem |
 | **B7** | A finalização é salva localmente mesmo quando o envio à nuvem falha | O app mostra erro, mas a lista já está no histórico local |
 | **B8** | A permissão `INTERNET` só está declarada nos manifestos Android de debug e profile | Verificar o manifesto final antes de publicar: sem ela, o app não acessa a rede em release |
@@ -137,7 +136,7 @@ O foco atual é a sincronização com o Supabase e a facilidade de uso. O passo 
 | Etapa | Foco | Itens |
 |---|---|---|
 | **1. Estabilizar** | Correções locais e testes | B1, B10 e B11 (corrigidos) |
-| **2. Enviar com segurança** | Esquema do banco, IDs, fila e finalização | B5 a B7, B12, B13 (B2 a B4 corrigidos) |
+| **2. Enviar com segurança** | Esquema do banco, IDs, fila e finalização | B6, B7, B12, B13 (B2 a B5 corrigidos) |
 | **3. Ler da nuvem** | Listas em qualquer aparelho, conflitos e status | Sincronização parcial |
 | **4. Facilitar o uso** | Acesso à conta, ações do item, adição rápida e ordenação | B8, F1 a F3, login e configurações parciais |
 | **Depois** | Importação com IA, inventário, compartilhamento, publicação e monetização | B9, F4 a F17 |
@@ -175,8 +174,9 @@ database/migrations/         # Scripts SQL
 ```text
 Ação na tela → ShoppingListController → salva localmente → atualiza a tela
                         │
-                        └─ com login → Supabase
-                                         └─ falha → fila local → SyncService tenta de novo
+                        └─ com login → fila local → SyncService → Supabase
+                                                       ├─ sem conexão: tenta de novo
+                                                       └─ recusado: guarda a falha e segue
 ```
 
 Visitantes usam somente o armazenamento local.
@@ -250,7 +250,7 @@ flutter test
 flutter analyze
 ```
 
-Situação em 28/12/2026: **os 83 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 28/12/2026: **os 97 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 

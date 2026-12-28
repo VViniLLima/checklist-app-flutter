@@ -4,22 +4,10 @@ import 'package:checklist_app/features/shopping_list/data/shopping_repository.da
 import 'package:checklist_app/features/shopping_list/state/shopping_list_controller.dart';
 import 'package:checklist_app/core/services/user_identity_service.dart';
 import 'package:checklist_app/features/shopping_list/models/shopping_item.dart';
-import 'package:checklist_app/features/shopping_list/services/supabase_list_service.dart';
+import 'package:checklist_app/core/services/sync_service.dart';
+import 'package:checklist_app/features/shopping_list/data/sync_queue_repository.dart';
 
-/// Registra a categoria enviada ao banco em cada inserção de item.
-class _FakeSupabaseListService implements SupabaseListService {
-  final List<String?> insertedCategoryIds = [];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    if (invocation.memberName == #insertItem) {
-      insertedCategoryIds.add(
-        invocation.namedArguments[#categoryId] as String?,
-      );
-    }
-    return Future<void>.value();
-  }
-}
+import 'helpers/fakes.dart';
 
 void main() {
   late ShoppingListController controller;
@@ -136,15 +124,29 @@ void main() {
     });
 
     test('Não deve enviar o ID virtual ao Supabase', () async {
-      final supabase = _FakeSupabaseListService();
-      controller.setSupabaseContext(supabase, 'usuario');
+      final connectivity = FakeConnectivity();
+      final queue = await SyncQueueRepository.create();
+      final database = FakeDatabase(connectivity);
+      controller
+        ..setSupabaseContext(database, 'usuario')
+        ..setSyncService(
+          SyncService(
+            queueRepo: queue,
+            supabaseService: database,
+            connectivity: connectivity,
+          ),
+        );
 
       await controller.addItem('Arroz', semCategoriaId);
       final item = controller.allItems.first;
       await controller.copyItemToCategory(item.id, semCategoriaId);
       await controller.restoreItem(item.copyWith(categoryId: semCategoriaId));
+      await controller.editCategoryColor(semCategoriaId, 0xFF000000);
+      await controller.toggleCategoryCollapse(semCategoriaId);
 
-      expect(supabase.insertedCategoryIds, [null, null, null]);
+      final operations = await queue.loadQueue();
+      expect(operations, hasLength(3));
+      expect(operations.map((op) => op.payload['categoryId']).toSet(), {null});
     });
   });
 

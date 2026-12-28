@@ -18,7 +18,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **1.4** | Recarga só na troca de usuário | B11 | P | ✅ |
 | **2.1** | Banco protegido por usuário e versionado | Dados expostos | M | 🔶 |
 | **2.2** | IDs definitivos criados no aparelho | B2, B3, B4 | G | ✅ |
-| **2.3** | Fila que não perde alterações | B5 | G | ⬜ |
+| **2.3** | Fila que não perde alterações | B5 | G | ✅ |
 | **2.4** | Envio completo das alterações | B6, B12, B13 e dados só locais | M | ⬜ |
 | **2.5** | Finalização confiável | B7 | M | ⬜ |
 | **3.1** | Leitura das listas da nuvem | Outro aparelho vazio | G | ⬜ |
@@ -122,10 +122,15 @@ O que o esquema mostrou:
   - processar a fila também ao retomar o app (ao abrir e ao entrar na conta, já feito).
 - **Onde:** `sync_service.dart`, `sync_queue_repository.dart`, `pending_operation.dart`.
 - **Pronto quando:** testes cobrem queda de rede no meio do envio, app fechado com pendências, repetição e troca de conta, sem perda nem duplicação.
+- **Resultado (28/12/2026):** feito, com 97 testes passando. Conferido no aparelho com o Supabase real.
+  - Toda alteração entra na fila antes do envio. A exceção é a finalização, que fica para o 2.5, mas agora espera a fila esvaziar.
+  - Falha temporária: tenta de novo sem limite, de 5 segundos a 5 minutos.
+  - Recusa do banco: a operação fica guardada com o motivo, e só o que depende dela espera. Ganha nova chance a cada abertura do app.
+  - Excluir uma categoria passou a remover os itens dela na nuvem (parte do B12). A exclusão da categoria em si continua recusada até a mudança no banco do 2.4 e, até lá, aparece como falha.
 
 ### 2.4 Enviar todas as alterações (B6)
 
-- **Fazer:** enviar a categoria nula ao mover para "Sem categoria". Remover os itens na nuvem ao excluir a categoria e permitir essa exclusão no banco (B12). Enviar `fator_conversao` e definir o total para unidades incompatíveis (B13). Enviar favoritos e a reordenação automática de categorias. Padronizar a cor em um único formato: hoje o valor inicial tem 6 dígitos e o editado tem 8.
+- **Fazer:** enviar a categoria nula ao mover para "Sem categoria". Permitir no banco a exclusão de categorias que já tiveram itens (B12). Enviar `fator_conversao` e definir o total para unidades incompatíveis (B13). Enviar favoritos e a reordenação automática de categorias. Padronizar a cor em um único formato: hoje o valor inicial tem 6 dígitos e o editado tem 8.
 - **Pronto quando:** cada ação da tela tem um teste que confere o que é enviado ao banco.
 
 ### 2.5 Finalizar com segurança (B7)
@@ -211,4 +216,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-O 2.2 está concluído e conferido no aparelho. Seguir para o **2.3**: fila que não perde alterações.
+O 2.3 está concluído e conferido no aparelho. Seguir para o **2.4**, que tem uma migração de banco.

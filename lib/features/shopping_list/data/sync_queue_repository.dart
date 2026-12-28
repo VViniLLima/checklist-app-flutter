@@ -57,21 +57,18 @@ class SyncQueueRepository {
   }
 
   /// Removes an operation from the queue by its ID.
-  Future<void> remove(String operationId) async {
-    final currentQueue = _readQueue();
-    currentQueue.removeWhere((op) => op.id == operationId);
-    await saveQueue(currentQueue);
-  }
+  Future<void> remove(String operationId) =>
+      transform((queue) => queue.where((op) => op.id != operationId).toList());
 
-  /// Updates the retry count for a specific operation.
-  Future<void> updateRetryCount(String operationId, int newCount) async {
-    final currentQueue = _readQueue();
-    final index = currentQueue.indexWhere((op) => op.id == operationId);
-    if (index != -1) {
-      currentQueue[index] = currentQueue[index].copyWith(retryCount: newCount);
-      await saveQueue(currentQueue);
-    }
-  }
+  /// Replaces an operation, if it is still in the queue.
+  Future<void> replace(PendingOperation operation) => transform(
+    (queue) => [for (final op in queue) op.id == operation.id ? operation : op],
+  );
+
+  /// Changes the queue atomically.
+  Future<void> transform(
+    List<PendingOperation> Function(List<PendingOperation> queue) change,
+  ) => saveQueue(change(_readQueue()));
 
   /// Clears all pending operations (useful for testing or reset).
   Future<void> clear() async {

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:checklist_app/app_providers.dart';
 import 'package:checklist_app/core/services/sync_service.dart';
 import 'package:checklist_app/core/services/user_identity_service.dart';
+import 'package:checklist_app/core/widgets/sync_on_resume.dart';
 import 'package:checklist_app/features/auth/data/auth_repository.dart';
 import 'package:checklist_app/features/shopping_list/data/shopping_repository.dart';
 import 'package:checklist_app/features/shopping_list/data/sync_queue_repository.dart';
@@ -19,6 +20,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthChangeEvent, AuthState, Session, User;
+
+import 'helpers/fakes.dart';
 
 class _OfflineConnectivity implements Connectivity {
   @override
@@ -80,7 +83,11 @@ void main() {
   });
 
   /// Abre o app com a mesma ligação de dependências usada em produção.
-  Future<BuildContext> openApp(WidgetTester tester) async {
+  Future<BuildContext> openApp(
+    WidgetTester tester, {
+    Connectivity? connectivity,
+    SupabaseListService? supabase,
+  }) async {
     repository = await ShoppingRepository.create();
     final identity = UserIdentityService();
     await identity.initialize();
@@ -94,11 +101,13 @@ void main() {
           syncQueueRepository: queue,
           userIdentityService: identity,
           authRepository: auth,
-          supabaseListService: _FakeSupabaseListService(),
-          connectivity: _OfflineConnectivity(),
+          supabaseListService: supabase ?? _FakeSupabaseListService(),
+          connectivity: connectivity ?? _OfflineConnectivity(),
         ),
-        child: Consumer<ShoppingListController>(
-          builder: (_, _, _) => const SizedBox(key: Key('app')),
+        child: SyncOnResume(
+          child: Consumer<ShoppingListController>(
+            builder: (_, _, _) => const SizedBox(key: Key('app')),
+          ),
         ),
       ),
     );
@@ -181,6 +190,35 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(loads, 0);
+  });
+
+  testWidgets('Voltar ao app envia o que está pendente', (tester) async {
+    auth.signInAs('usuario-1');
+    final connectivity = FakeConnectivity();
+    final database = FakeDatabase(connectivity)..currentUserId = 'usuario-1';
+    final context = await openApp(
+      tester,
+      connectivity: connectivity,
+      supabase: database,
+    );
+    await context.read<ShoppingListController>().addShoppingList('Feira');
+    await tester.pumpAndSettle();
+    expect(database.lists, isEmpty);
+
+    connectivity.online = true;
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+
+    expect(database.lists, hasLength(1));
   });
 
   testWidgets('Login e logout trocam as listas exibidas', (tester) async {

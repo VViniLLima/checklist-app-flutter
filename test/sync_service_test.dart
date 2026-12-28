@@ -128,30 +128,6 @@ void main() {
       expect(syncService.status, SyncStatusState.idle);
     });
 
-    test('Deve marcar como falha permanente após maxRetries', () async {
-      // Set mock to throw
-      mockSupabaseService.shouldThrow = true;
-
-      final operation = PendingOperation(
-        id: 'op-4',
-        type: PendingOperationType.renameList,
-        payload: {'listId': 'list-789', 'newName': 'Failed Name'},
-        timestamp: DateTime.now(),
-        retryCount: SyncService.maxRetries,
-      );
-
-      await syncService.enqueue(operation);
-
-      // Process queue
-      await processQueueOnline();
-
-      // Verify operation was removed from queue
-      final queue = await queueRepo.loadQueue();
-      expect(queue.length, 0);
-      expect(syncService.status, SyncStatusState.error);
-      expect(syncService.lastError, isNotNull);
-    });
-
     test('Deve processar createList operation', () async {
       // Enqueue a createList operation
       final operation = PendingOperation(

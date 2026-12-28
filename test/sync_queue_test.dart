@@ -1,0 +1,288 @@
+import 'dart:io';
+
+import 'package:checklist_app/core/services/sync_service.dart';
+import 'package:checklist_app/core/services/user_identity_service.dart';
+import 'package:checklist_app/features/shopping_list/data/shopping_repository.dart';
+import 'package:checklist_app/features/shopping_list/data/sync_queue_repository.dart';
+import 'package:checklist_app/features/shopping_list/models/pending_operation.dart';
+import 'package:checklist_app/features/shopping_list/services/sync_operations.dart';
+import 'package:checklist_app/features/shopping_list/state/shopping_list_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+
+import 'helpers/fakes.dart';
+
+const userId = '11111111-1111-4111-8111-111111111111';
+
+/// Garantias da fila: nada se perde, nada se duplica e a ordem é mantida.
+void main() {
+  late SyncQueueRepository queue;
+  late FakeConnectivity connectivity;
+  late FakeDatabase database;
+  late SyncService sync;
+  late ShoppingListController controller;
+  late List<int> delays;
+
+  Future<void> settle() => Future.delayed(const Duration(milliseconds: 60));
+
+  /// Abre o app mantendo o banco e os dados do aparelho.
+  Future<void> openApp() async {
+    queue = await SyncQueueRepository.create();
+    delays = [];
+    sync = SyncService(
+      queueRepo: queue,
+      supabaseService: database,
+      connectivity: connectivity,
+      retryDelay: (attempt) {
+        delays.add(attempt);
+        return const Duration(milliseconds: 5);
+      },
+    );
+    final identity = UserIdentityService();
+    await identity.initialize();
+    identity.updateAuthenticatedUserId(userId);
+    controller = ShoppingListController(
+      await ShoppingRepository.create(),
+      identity,
+    );
+    controller
+      ..setSupabaseContext(database, userId)
+      ..setSyncService(sync);
+    await sync.initialize();
+    await controller.initialize();
+  }
+
+  Future<String> newList() async {
+    final list = await controller.addShoppingList('Feira');
+    await controller.setActiveList(list.id);
+    return list.id;
+  }
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    connectivity = FakeConnectivity()..online = true;
+    database = FakeDatabase(connectivity)..currentUserId = userId;
+    await openApp();
+  });
+
+  tearDown(() => sync.dispose());
+
+  group('Falhas temporárias', () {
+    test('Queda de rede no meio do envio não perde nem duplica', () async {
+      connectivity.online = false;
+      final listId = await newList();
+      final category = await controller.addCategory('Frutas');
+      for (final name in ['A', 'B', 'C']) {
+        await controller.addItem(name, category.id);
+      }
+      database.onRequest = (request) {
+        if (request == 4) throw const SocketException('queda');
+      };
+
+      connectivity.reconnect();
+      await settle();
+
+      expect(database.itemsOf(listId).map((i) => i['nome']), ['A', 'B', 'C']);
+      expect(await queue.loadQueue(), isEmpty);
+      expect(sync.status, SyncStatusState.idle);
+    });
+
+    test('Continua tentando além de quatro falhas', () async {
+      database.onRequest = (request) {
+        if (request <= 8) throw const SocketException('instável');
+      };
+      final listId = await newList();
+      await Future.delayed(const Duration(milliseconds: 200));
+
+      expect(delays, [1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(database.lists.keys, [listId]);
+    });
+
+    test('O intervalo cresce até o limite de 5 minutos', () {
+      expect(
+        [
+          1,
+          2,
+          3,
+          6,
+          7,
+          50,
+        ].map((n) => SyncService.defaultRetryDelay(n).inSeconds),
+        [5, 10, 20, 160, 300, 300],
+      );
+    });
+
+    test('Resposta perdida não duplica ao repetir', () async {
+      database.loseNextResponse = true;
+      final listId = await newList();
+      await settle();
+
+      expect(database.requests, 2);
+      expect(database.lists.keys, [listId]);
+      expect(await queue.loadQueue(), isEmpty);
+    });
+
+    test('Sessão sem permissão espera em vez de descartar', () async {
+      database.onRequest = (request) {
+        if (request == 1) {
+          throw const PostgrestException(
+            message: 'permission denied for table listas_do_usuario',
+            code: '42501',
+          );
+        }
+      };
+      final listId = await newList();
+      await settle();
+
+      expect(delays, [1]);
+      expect(database.lists.keys, [listId]);
+    });
+
+    test('App fechado com pendências envia ao reabrir', () async {
+      connectivity.online = false;
+      final listId = await newList();
+      await controller.addItem('Banana', null);
+      sync.dispose();
+
+      connectivity.online = true;
+      await openApp();
+      await settle();
+
+      expect(database.itemsOf(listId).single['nome'], 'Banana');
+      expect(await queue.loadQueue(), isEmpty);
+    });
+  });
+
+  test('Edições seguidas chegam na ordem em que foram feitas', () async {
+    final listId = await newList();
+    await controller.addItem('Banana', null);
+    final id = controller.allItems.single.id;
+    // Sem esperar o envio da criação
+    await controller.editItem(id, name: 'Maçã');
+    await controller.toggleItemCheck(id);
+    await controller.editItem(id, name: 'Uva');
+    await settle();
+
+    final item = database.itemsOf(listId).single;
+    expect(item['nome'], 'Uva');
+    expect(item['completo'], true);
+    expect(await queue.loadQueue(), isEmpty);
+  });
+
+  test('Offline informa que a alteração ficou esperando', () async {
+    connectivity.online = false;
+    expect((await controller.addShoppingList('A')).wasQueuedForSync, true);
+    connectivity.online = true;
+    expect((await controller.addShoppingList('B')).wasQueuedForSync, false);
+  });
+
+  group('Recusas do banco', () {
+    /// Recusa as operações sobre [name].
+    void refuse(String name) {
+      database.refusedNames.add(name);
+    }
+
+    test('Operação recusada fica guardada e não trava as demais', () async {
+      final listId = await newList();
+      refuse('Ruim');
+      await controller.addItem('Ruim', null);
+      final badId = controller.allItems.single.id;
+      await controller.editItem(badId, name: 'Corrigido');
+      await controller.addItem('Bom', null);
+      await settle();
+
+      expect(database.itemsOf(listId).map((i) => i['nome']), ['Bom']);
+      expect(sync.status, SyncStatusState.error);
+      expect(sync.failedCount, 1);
+      // A edição depende da criação recusada: espera, em vez de se perder
+      expect(sync.pendingCount, 1);
+      expect(sync.lastError, isNotNull);
+
+      // Resolvida a causa, tudo é enviado ao reabrir
+      database.refusedNames.clear();
+      sync.dispose();
+      await openApp();
+      await settle();
+      expect(database.itemsOf(listId).map((i) => i['nome']).toSet(), {
+        'Bom',
+        'Corrigido',
+      });
+      expect(sync.status, SyncStatusState.idle);
+    });
+
+    test('Itens de categoria recusada esperam por ela', () async {
+      final listId = await newList();
+      refuse('Ruim');
+      final category = await controller.addCategory('Ruim');
+      await controller.addItem('Banana', category.id);
+      await controller.addItem('Sal', null);
+      await settle();
+      expect(database.itemsOf(listId).map((i) => i['nome']), ['Sal']);
+
+      database.refusedNames.clear();
+      await sync.retryFailed();
+      await settle();
+      expect(database.itemsOf(listId), hasLength(2));
+      expect(await queue.loadQueue(), isEmpty);
+    });
+
+    test('Excluir o registro recusado limpa a falha', () async {
+      final listId = await newList();
+      refuse('Ruim');
+      await controller.addItem('Ruim', null);
+      await settle();
+      await controller.removeItem(controller.allItems.single.id);
+      await settle();
+      expect(await queue.loadQueue(), isEmpty);
+
+      final category = await controller.addCategory('Ruim');
+      await controller.addItem('Banana', category.id);
+      await controller.moveItemToCategory(controller.allItems.single.id, null);
+      await settle();
+      await controller.deleteCategory(category.id);
+      await settle();
+      expect(database.itemsOf(listId).single['nome'], 'Banana');
+      expect(await queue.loadQueue(), isEmpty);
+      expect(sync.status, SyncStatusState.idle);
+    });
+
+    test('Excluir lista recusada descarta o conteúdo dela', () async {
+      refuse('Feira');
+      final listId = await newList();
+      await controller.addCategory('Frutas');
+      await controller.addItem('Banana', null);
+      await controller.editItem(controller.allItems.single.id, name: 'Uva');
+      await settle();
+      expect(await queue.loadQueue(), hasLength(4));
+
+      await controller.deleteShoppingList(listId);
+      expect(await queue.loadQueue(), isEmpty);
+    });
+
+    test('Operação malformada não trava a fila', () async {
+      await sync.enqueue(
+        syncOperation(PendingOperationType.createCategory, {
+          'id': userId,
+          'listId': userId,
+        }),
+      );
+      final listId = await newList();
+      await settle();
+
+      expect(database.lists.keys, [listId]);
+      expect(sync.failedCount, 1);
+    });
+  });
+
+  test('Excluir categoria remove os itens dela na nuvem', () async {
+    final listId = await newList();
+    final category = await controller.addCategory('Frutas');
+    await controller.addItem('Banana', category.id);
+    await controller.deleteCategory(category.id);
+    await settle();
+
+    expect(database.itemsOf(listId).single['removido'], true);
+    expect(database.categories, isEmpty);
+  });
+}
