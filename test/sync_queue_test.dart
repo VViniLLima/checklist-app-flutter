@@ -394,4 +394,112 @@ void main() {
       expect(database.categories[category.id]?['cor_hex'], '#0E1A2B');
     });
   });
+
+  group('Finalização', () {
+    Future<bool> finalize(String listId) => controller.finalizeList(
+      listId,
+      location: 'Mercado',
+      date: DateTime(2026, 12, 28),
+      totalSpent: 12.34,
+    );
+
+    test('Offline é enviada ao reconectar, com os itens', () async {
+      connectivity.online = false;
+      final listId = await newList();
+      await controller.addItem('Banana', null);
+      expect(await finalize(listId), true);
+      expect(controller.completedLists.single.id, listId);
+
+      connectivity.reconnect();
+      await settle();
+
+      expect(database.history[listId], {
+        'local': 'Mercado',
+        'data': DateTime(2026, 12, 28),
+        'valor': 1234,
+        'itens': ['Banana'],
+      });
+      expect(database.lists[listId]?['status'], 'finalizada');
+      expect(await queue.loadQueue(), isEmpty);
+    });
+
+    test('Resposta perdida e toque duplo geram um só registro', () async {
+      final listId = await newList();
+      await settle();
+      database.loseNextResponse = true;
+      expect(await finalize(listId), false);
+      await finalize(listId);
+      await settle();
+
+      expect(database.history, hasLength(1));
+      expect(await queue.loadQueue(), isEmpty);
+    });
+
+    test(
+      'Espera item recusado, para o histórico não sair incompleto',
+      () async {
+        final listId = await newList();
+        database.refusedNames.add('Ruim');
+        await controller.addItem('Ruim', null);
+        await controller.addItem('Bom', null);
+        await finalize(listId);
+        await settle();
+        expect(database.history, isEmpty);
+
+        // Outras listas não são afetadas
+        final other = await newList();
+        await finalize(other);
+        await settle();
+        expect(database.history.keys, [other]);
+
+        database.refusedNames.clear();
+        await sync.retryFailed();
+        await settle();
+        expect(database.history[listId]?['itens'], ['Bom', 'Ruim']);
+        expect(await queue.loadQueue(), isEmpty);
+      },
+    );
+
+    test('Lista recusada não segura a finalização de outra', () async {
+      final listId = await newList();
+      database.refusedNames.add('Recusada');
+      await controller.addShoppingList('Recusada');
+      await finalize(listId);
+      await settle();
+
+      expect(database.history.keys, [listId]);
+      expect(sync.failedCount, 1);
+    });
+
+    test('Envia compras antigas que não chegaram ao histórico', () async {
+      // Uma já está no histórico; a outra só existe no aparelho
+      final sent = await newList();
+      await controller.addItem('Café', null);
+      await finalize(sent);
+      await settle();
+      connectivity.online = false;
+      final missing = await newList();
+      await controller.addItem('Banana', null);
+      await finalize(missing);
+      await queue.clear();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('history_uploaded_$userId');
+
+      // Sem conexão, tenta de novo na abertura seguinte
+      sync.dispose();
+      await openApp();
+      await settle();
+      expect(await queue.loadQueue(), isEmpty);
+
+      connectivity.online = true;
+      sync.dispose();
+      await openApp();
+      await settle();
+
+      expect(database.history.keys, [sent, missing]);
+      expect(database.history[missing]?['itens'], ['Banana']);
+      expect(await queue.loadQueue(), isEmpty);
+      expect(sync.failedCount, 0);
+    });
+  });
 }

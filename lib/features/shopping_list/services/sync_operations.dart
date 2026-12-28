@@ -86,3 +86,13 @@ List<PendingOperation> uploadListOperations({
       createCategoryOperation(category, list.id),
   for (final item in items) createItemOperation(item, list.id),
 ];
+
+/// Registra a compra no histórico e marca a lista como finalizada.
+PendingOperation finalizeListOperation(ShoppingList list) =>
+    syncOperation(PendingOperationType.finalizeList, {
+      'listId': list.id,
+      'local': list.purchaseLocation ?? '',
+      'data': (list.purchaseDate ?? list.lastModifiedAt).toIso8601String(),
+      'valorTotalCentavos': toCents(list.totalSpent ?? 0),
+      'finalizadoEm': list.lastModifiedAt.toUtc().toIso8601String(),
+    });

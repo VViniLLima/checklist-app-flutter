@@ -106,6 +106,12 @@ class SyncService extends ChangeNotifier {
     unawaited(processQueue());
   }
 
+  /// Listas cuja finalização ainda está na fila.
+  Future<Set<String?>> queuedFinalizations() async => {
+    for (final op in await _loadUserQueue())
+      if (op.type == PendingOperationType.finalizeList) op.targetId,
+  };
+
   /// Enqueues a new operation for sync.
   Future<bool> enqueue(PendingOperation operation) => enqueueAll([operation]);
 
@@ -212,13 +218,18 @@ class SyncService extends ChangeNotifier {
   static PendingOperation? _nextOperation(List<PendingOperation> queue) {
     final missing = <String?>{}; // registros cuja criação não foi aceita
     final waiting = <String?>{}; // registros com alteração anterior parada
+    final incompleteLists = <Object?>{}; // listas com qualquer alteração parada
     for (final op in queue) {
       final isBlocked =
           op.hasFailed ||
           missing.contains(op.targetId) ||
           waiting.contains(op.targetId) ||
-          op.requiredIds.any(missing.contains);
+          op.requiredIds.any(missing.contains) ||
+          // O histórico copia os itens, então a lista precisa estar completa
+          (op.type == PendingOperationType.finalizeList &&
+              incompleteLists.contains(op.targetId));
       if (!isBlocked) return op;
+      incompleteLists.add(op.payload['listId']);
       (op.isCreate ? missing : waiting).add(op.targetId);
     }
     return null;
@@ -289,6 +300,9 @@ class SyncService extends ChangeNotifier {
       case PendingOperationType.updateList:
         await _processUpdateList(operation);
         break;
+      case PendingOperationType.finalizeList:
+        await _processFinalizeList(operation);
+        break;
       case PendingOperationType.deleteList:
         await _processDeleteList(operation);
         break;
@@ -351,6 +365,18 @@ class SyncService extends ChangeNotifier {
     await _supabaseService.updateListFavorite(
       payload['listId'] as String,
       payload['favorita'] as bool,
+    );
+  }
+
+  /// Processes a finalizeList operation.
+  Future<void> _processFinalizeList(PendingOperation operation) async {
+    final payload = operation.payload;
+    await _supabaseService.finalizeList(
+      listId: payload['listId'] as String,
+      localCompra: payload['local'] as String,
+      dataCompra: DateTime.parse(payload['data'] as String),
+      valorTotalCentavos: payload['valorTotalCentavos'] as int,
+      finalizadoEm: DateTime.parse(payload['finalizadoEm'] as String),
     );
   }
 

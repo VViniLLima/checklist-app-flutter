@@ -264,31 +264,24 @@ class _FinalizeListScreenState extends State<FinalizeListScreen> {
                 cleanValue = cleanValue.replaceAll(',', '.');
                 final totalSpent = double.tryParse(cleanValue) ?? 0.0;
 
-                // Call finalizeList and handle the result
-                final success = await controller.finalizeList(
+                final isWaiting = await controller.finalizeList(
                   activeList.id,
                   location: location,
                   date: _selectedDate,
                   totalSpent: totalSpent,
                 );
 
-                if (mounted) {
-                  if (success) {
-                    // Navigate back to lists screen on success
-                    Navigator.of(context).popUntil((route) => route.isFirst);
-                  } else {
-                    // Show error snackbar on failure
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Erro ao salvar no histórico. Verifique sua conexão e tente novamente.',
-                        ),
-                        backgroundColor: Colors.red,
-                        duration: Duration(seconds: 3),
+                if (!context.mounted) return;
+                if (isWaiting) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Compra salva. Será enviada quando a conexão voltar.',
                       ),
-                    );
-                  }
+                    ),
+                  );
                 }
+                Navigator.of(context).popUntil((route) => route.isFirst);
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: colorScheme.primary,

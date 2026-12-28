@@ -20,7 +20,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **2.2** | IDs definitivos criados no aparelho | B2, B3, B4 | G | ✅ |
 | **2.3** | Fila que não perde alterações | B5 | G | ✅ |
 | **2.4** | Envio completo das alterações | B6, B12, B13 e dados só locais | M | ✅ |
-| **2.5** | Finalização confiável | B7 | M | ⬜ |
+| **2.5** | Finalização confiável | B7 | M | ✅ |
 | **3.1** | Leitura das listas da nuvem | Outro aparelho vazio | G | ⬜ |
 | **3.2** | Combinação de alterações entre aparelhos | Conflitos | G | ⬜ |
 | **3.3** | Listas de visitante levadas para a conta | Listas "somem" no login | M | ⬜ |
@@ -141,6 +141,11 @@ O que o esquema mostrou:
 
 - **Fazer:** criar uma função no banco que atualize a lista (incluindo `status`) e grave o histórico numa única transação, sem duplicar em caso de repetição. Preencher os snapshots, hoje vazios. Incluir a finalização na fila.
 - **Pronto quando:** finalizar offline funciona e, ao reconectar, gera exatamente um registro no histórico, com os itens.
+- **Resultado (28/12/2026):** feito, com 107 testes passando. [Migração 006](../database/migrations/006_finalizar_lista.sql) aplicada e resultado conferido no aparelho.
+  - A migração também completa o histórico já gravado com os itens que estão na nuvem.
+  - Compras antigas que não chegaram ao histórico são enviadas uma única vez por conta.
+  - A finalização espera qualquer alteração parada da mesma lista, para o histórico não sair incompleto.
+  - A busca abre compras finalizadas nos detalhes do histórico, e não mais na tela de edição.
 
 ## Fase 3: suas listas em qualquer aparelho
 
@@ -221,4 +226,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-O 2.4 está concluído e conferido no aparelho. Seguir para o **2.5**, que encerra a fase 2 e tem uma migração de banco.
+A fase 2 está concluída e conferida no aparelho. Seguir para o **3.1**: ler as listas da nuvem.

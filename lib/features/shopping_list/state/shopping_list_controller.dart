@@ -100,11 +100,19 @@ class ShoppingListController extends ChangeNotifier {
   ///
   /// Retorna verdadeiro se elas ficaram esperando a conexão voltar.
   Future<bool> _sync(List<PendingOperation> operations) async {
+    final listId = _activeListId;
     final syncService = _syncService;
     if (!_isCloudEnabled || syncService == null || operations.isEmpty) {
       return false;
     }
-    return !await syncService.enqueueAll(operations);
+    // Informa a lista de cada alteração, para que a finalização espere por elas
+    return !await syncService.enqueueAll([
+      for (final op in operations)
+        op.type == PendingOperationType.createList ||
+                op.payload.containsKey('listId')
+            ? op
+            : op.copyWith(payload: {...op.payload, 'listId': listId}),
+    ]);
   }
 
   // ==================== Getters ====================
@@ -252,6 +260,7 @@ class ShoppingListController extends ChangeNotifier {
 
     _isLoading = false;
     notifyListeners();
+    unawaited(_sendMissingHistory());
   }
 
   /// Garante que a lista ativa pertence ao owner atual e carrega seus dados
@@ -292,6 +301,7 @@ class ShoppingListController extends ChangeNotifier {
 
     _isLoading = false;
     notifyListeners();
+    unawaited(_sendMissingHistory());
   }
 
   /// Carrega dados de uma lista específica
@@ -302,9 +312,6 @@ class ShoppingListController extends ChangeNotifier {
     // Ensure "Sem categoria" exists and then normalize sortOrder values
     _ensureSemCategoriaExists();
     await _normalizeCategorySortOrdersIfNeeded();
-
-    // Ensure database has sem-categoria category for consistency
-    await _initializeDatabaseCategories();
   }
 
   /// Normaliza o campo sortOrder das categorias com base na ordem atual
@@ -470,9 +477,7 @@ class ShoppingListController extends ChangeNotifier {
 
   /// Finaliza uma lista e salva no histórico
   ///
-  /// Returns true if the operation succeeded, false if it failed.
-  /// For authenticated users, this will attempt to persist to Supabase.
-  /// If Supabase fails, the local state is still updated but the method returns false.
+  /// Retorna verdadeiro se o envio ficou esperando a conexão voltar.
   Future<bool> finalizeList(
     String listId, {
     required String location,
@@ -480,16 +485,17 @@ class ShoppingListController extends ChangeNotifier {
     required double totalSpent,
   }) async {
     final index = _shoppingLists.indexWhere((list) => list.id == listId);
-    if (index == -1) return false;
+    // Uma compra já finalizada não pode ser alterada
+    if (index == -1 || _shoppingLists[index].isCompleted) return false;
 
-    // --- Optimistic local update ---
-    _shoppingLists[index] = _shoppingLists[index].copyWith(
+    final finalized = _shoppingLists[index].copyWith(
       isCompleted: true,
       purchaseLocation: location,
       purchaseDate: date,
       totalSpent: totalSpent,
       lastModifiedAt: DateTime.now(),
     );
+    _shoppingLists[index] = finalized;
 
     await _repository.saveShoppingLists(
       _shoppingLists,
@@ -497,35 +503,51 @@ class ShoppingListController extends ChangeNotifier {
     );
     notifyListeners();
 
-    // --- Supabase persist (authenticated users only) ---
-    if (_supabaseListService != null &&
-        _authenticatedUserId != null &&
-        _authenticatedUserId!.isNotEmpty) {
-      // A lista e os itens precisam estar no banco antes do histórico
-      await _syncService?.processQueue();
-      try {
-        // Convert totalSpent from double to cents
-        final valorTotalCentavos = (totalSpent * 100).round();
+    return _sync([finalizeListOperation(finalized)]);
+  }
 
-        await _supabaseListService!.finalizeList(
-          listId: listId,
-          ownerUsuarioId: _authenticatedUserId!,
-          finalizadoPorUsuarioId: _authenticatedUserId!,
-          localCompra: location,
-          dataCompra: date,
-          valorTotalCentavos: valorTotalCentavos,
-        );
-        return true;
-      } catch (e) {
-        debugPrint('Erro ao finalizar lista no Supabase: $e');
-        // Return false to indicate Supabase sync failed
-        // Note: We don't enqueue for sync because finalization is a one-time operation
-        // that should be atomic. If it fails, the user should retry manually.
-        return false;
+  /// Envia compras finalizadas em versões anteriores que não chegaram ao
+  /// histórico da nuvem. Executa uma única vez por conta.
+  Future<void> _sendMissingHistory() async {
+    final syncService = _syncService;
+    if (!_isCloudEnabled || syncService == null) return;
+    final userId = _authenticatedUserId!;
+    final doneKey = 'history_uploaded_$userId';
+    if (_repository.prefs.getBool(doneKey) ?? false) return;
+
+    try {
+      // As finalizadas nesta versão já estão na fila ou no histórico
+      final finalized = completedLists;
+      final queued = await syncService.queuedFinalizations();
+      final candidates = [
+        for (final list in finalized)
+          if (list.ownerId == userId && !queued.contains(list.id)) list,
+      ];
+
+      if (candidates.isNotEmpty) {
+        final sent = await _supabaseListService!.findFinalizedLists([
+          for (final list in candidates) list.id,
+        ]);
+        final operations = [
+          for (final list in candidates)
+            if (!sent.contains(list.id)) ...[
+              ...uploadListOperations(
+                list: list,
+                categories: await _repository.loadCategories(list.id),
+                items: await _repository.loadItems(list.id),
+                userId: userId,
+              ),
+              finalizeListOperation(list),
+            ],
+        ];
+        if (userId != _authenticatedUserId) return;
+        await syncService.enqueueAll(operations);
       }
+      await _repository.prefs.setBool(doneKey, true);
+    } catch (e) {
+      // Sem conexão: tenta de novo na próxima abertura
+      debugPrint('Erro ao conferir o histórico na nuvem: $e');
     }
-
-    return true;
   }
 
   /// Exclui uma lista de compras e todos os seus dados
@@ -1301,34 +1323,5 @@ class ShoppingListController extends ChangeNotifier {
       _shoppingLists,
       _userIdentityService.currentOwnerId,
     );
-  }
-
-  /// Ensures that the database has a sem-categoria category for the active list.
-  /// This is useful for consistency and proper foreign key relationships.
-  /// The database's get_or_create_sem_categoria function will handle the actual creation.
-  Future<void> _ensureDatabaseSemCategoria() async {
-    if (_activeListId == null) return;
-    if (_supabaseListService == null) return;
-    if (_authenticatedUserId == null || _authenticatedUserId!.isEmpty) return;
-
-    try {
-      // The database trigger will automatically create the category
-      // when needed, but we can ensure it exists proactively.
-      // This helps with initial data consistency.
-
-      // We trigger the creation by calling a function that ensures the category exists
-      // Since we don't have direct SQL access, we rely on the database's automatic handling
-      debugPrint(
-        'Database sem-categoria will be auto-created on first item insertion for list $_activeListId',
-      );
-    } catch (e) {
-      debugPrint('Error ensuring database sem-categoria: $e');
-      // Don't throw - this is best-effort initialization
-    }
-  }
-
-  /// Called when initializing a list to ensure database consistency.
-  Future<void> _initializeDatabaseCategories() async {
-    await _ensureDatabaseSemCategoria();
   }
 }

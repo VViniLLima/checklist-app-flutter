@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../state/shopping_list_controller.dart';
 import '../state/search_controller.dart' as search_ctrl;
 import '../models/search_result.dart';
+import 'history_list_detail_screen.dart';
 import 'shopping_list_screen.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -370,8 +371,19 @@ class _SearchScreenState extends State<SearchScreen> {
       context.read<search_ctrl.SearchController>().addRecentSearch(query);
     }
 
-    // Set active list
     final shoppingController = context.read<ShoppingListController>();
+
+    // Compras finalizadas são só para consulta
+    if (shoppingController.completedLists.any((l) => l.id == result.listId)) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => HistoryListDetailScreen(listId: result.listId),
+        ),
+      );
+      return;
+    }
+
+    // Set active list
     await shoppingController.setActiveList(result.listId);
 
     if (mounted) {

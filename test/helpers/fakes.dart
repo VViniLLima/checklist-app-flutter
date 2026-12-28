@@ -39,6 +39,8 @@ class FakeDatabase implements SupabaseListService {
   final categories = <String, Map<String, Object?>>{};
   final items = <String, Map<String, Object?>>{};
 
+  final history = <String, Map<String, Object?>>{};
+
   FakeDatabase(this.connectivity);
 
   List<Map<String, Object?>> itemsOf(String listId) =>
@@ -65,6 +67,13 @@ class FakeDatabase implements SupabaseListService {
             .round();
     return item;
   }
+
+  /// Como o gatilho ensure_parent_list_not_finalized.
+  void _requireOpen(Object? listId) => _require(
+    lists[listId]?['status'] != 'finalizada',
+    'lista finalizada',
+    'P0001',
+  );
 
   void _begin() {
     requests++;
@@ -123,6 +132,7 @@ class FakeDatabase implements SupabaseListService {
     _begin();
     _require(!refusedNames.contains(name), 'recusado', '23514');
     _require(lists.containsKey(listId), 'lista inexistente');
+    _requireOpen(listId);
     _require(
       lists[listId]!['usuario_id'] == currentUserId,
       'violates row-level security policy',
@@ -162,6 +172,7 @@ class FakeDatabase implements SupabaseListService {
     _begin();
     _require(!refusedNames.contains(nome), 'recusado', '23514');
     _require(lists.containsKey(listId), 'lista inexistente');
+    _requireOpen(listId);
     _require(
       lists[listId]!['usuario_id'] == currentUserId,
       'violates row-level security policy',
@@ -208,6 +219,7 @@ class FakeDatabase implements SupabaseListService {
     _begin();
     final item = items[itemId];
     if (item != null) {
+      _requireOpen(item['lista_id']);
       item.addAll({
         'nome': ?nome,
         'completo': ?completo,
@@ -243,6 +255,38 @@ class FakeDatabase implements SupabaseListService {
       if (item['categoria_id'] == categoryId) item['categoria_id'] = null;
     }
     _end();
+  }
+
+  @override
+  Future<void> finalizeList({
+    required String listId,
+    required String localCompra,
+    required DateTime dataCompra,
+    required int valorTotalCentavos,
+    required DateTime finalizadoEm,
+  }) async {
+    _begin();
+    _require(lists.containsKey(listId), 'lista inexistente', 'P0001');
+    history.putIfAbsent(
+      listId,
+      () => {
+        'local': localCompra,
+        'data': dataCompra,
+        'valor': valorTotalCentavos,
+        'itens': [
+          for (final item in itemsOf(listId))
+            if (item['removido'] != true) item['nome'],
+        ],
+      },
+    );
+    lists[listId]!['status'] = 'finalizada';
+    _end();
+  }
+
+  @override
+  Future<Set<String>> findFinalizedLists(List<String> listIds) async {
+    if (!connectivity.online) throw Exception('sem conexão');
+    return history.keys.where(listIds.contains).toSet();
   }
 
   @override
