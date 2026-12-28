@@ -7,6 +7,16 @@ import 'package:flutter/foundation.dart';
 /// - [ajuste]: an LLM-generated item that was subsequently edited by the user
 enum ItemOrigem { manual, llm, ajuste }
 
+/// ID da seção virtual "Sem categoria", usado apenas para exibição.
+///
+/// Itens sem categoria têm sempre `categoryId` nulo; este ID nunca deve ser
+/// gravado em um item nem enviado ao Supabase.
+const String semCategoriaId = 'sem-categoria';
+
+/// Converte o ID virtual [semCategoriaId] em nulo e mantém os demais.
+String? normalizeCategoryId(String? categoryId) =>
+    categoryId == semCategoriaId ? null : categoryId;
+
 /// Representa um item individual na lista de compras
 ///
 /// Cada item pertence a uma categoria (ou nenhuma se categoryId for null)
@@ -216,7 +226,8 @@ class ShoppingItem {
       id: json['id'] as String,
       name: json['name'] as String,
       isChecked: json['isChecked'] as bool? ?? false,
-      categoryId: json['categoryId'] as String?,
+      // Dados antigos podem ter o ID virtual gravado no item
+      categoryId: normalizeCategoryId(json['categoryId'] as String?),
       createdAt: createdAt,
       checkedAt: json['checkedAt'] != null
           ? DateTime.parse(json['checkedAt'] as String)

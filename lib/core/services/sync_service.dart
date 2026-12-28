@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../../features/shopping_list/models/pending_operation.dart';
+import '../../features/shopping_list/models/shopping_item.dart';
 import '../../features/shopping_list/data/sync_queue_repository.dart';
 
 /// UUID v4 regex pattern for validation.
@@ -142,6 +143,7 @@ class SyncService extends ChangeNotifier {
             // Remove from queue so we don't keep retrying
             await _queueRepo.remove(operation.id);
             await _updatePendingCount();
+            // Keep the error status so the failure is not hidden
           } else {
             // Increment retry count and re-enqueue
             await _queueRepo.updateRetryCount(
@@ -151,17 +153,17 @@ class SyncService extends ChangeNotifier {
             debugPrint(
               'SyncService: Incremented retry count for ${operation.id} to ${operation.retryCount + 1}',
             );
+            // Reset status to idle since we'll retry on next connectivity event
+            _setStatus(SyncStatusState.idle);
           }
           // Stop processing on first error to avoid cascading failures
-          // Reset status to idle since we'll retry on next connectivity event
-          _setStatus(SyncStatusState.idle);
           break;
         }
       }
 
       // If we processed everything without errors, go back to idle
       final remainingQueue = await _queueRepo.loadQueue();
-      if (remainingQueue.isEmpty) {
+      if (remainingQueue.isEmpty && _status != SyncStatusState.error) {
         _setStatus(SyncStatusState.idle);
       }
     } finally {
@@ -355,7 +357,8 @@ class SyncService extends ChangeNotifier {
       return;
     }
 
-    final categoryId = payload['categoryId'] as String?;
+    // Operações antigas na fila podem conter o ID virtual "sem-categoria"
+    final categoryId = normalizeCategoryId(payload['categoryId'] as String?);
     final nome = payload['nome'] as String;
     final quantidadeCompra = (payload['quantidadeCompra'] as num).toDouble();
     final unidadeCompra = payload['unidadeCompra'] as String;

@@ -3,7 +3,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:checklist_app/features/shopping_list/data/shopping_repository.dart';
 import 'package:checklist_app/features/shopping_list/state/shopping_list_controller.dart';
 import 'package:checklist_app/core/services/user_identity_service.dart';
-import 'package:checklist_app/features/shopping_list/models/pending_operation.dart';
+import 'package:checklist_app/features/shopping_list/models/shopping_item.dart';
+import 'package:checklist_app/features/shopping_list/services/supabase_list_service.dart';
+
+/// Registra a categoria enviada ao banco em cada inserção de item.
+class _FakeSupabaseListService implements SupabaseListService {
+  final List<String?> insertedCategoryIds = [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #insertItem) {
+      insertedCategoryIds.add(
+        invocation.namedArguments[#categoryId] as String?,
+      );
+      return Future<Map<String, dynamic>>.value({
+        'id': 'db-${insertedCategoryIds.length}',
+      });
+    }
+    return Future<void>.value();
+  }
+}
 
 void main() {
   late ShoppingListController controller;
@@ -35,11 +54,9 @@ void main() {
 
       await controller.reorderCategories(2, 0);
 
-      // Index 0 is always 'sem-categoria'
-      expect(controller.categories[0].id, 'sem-categoria');
-      expect(controller.categories[1].name, 'C');
-      expect(controller.categories[2].name, 'A');
-      expect(controller.categories[3].name, 'B');
+      // "Sem categoria" fica fora de `categories` e não é reordenável
+      expect(controller.categories.map((c) => c.name), ['C', 'A', 'B']);
+      expect(controller.semCategoria?.sortOrder, 0);
     });
 
     test('Deve colapsar/expandir categoria', () async {
@@ -53,6 +70,84 @@ void main() {
 
       await controller.toggleCategoryCollapse(categoryId);
       expect(controller.isCategoryCollapsed(categoryId), false);
+    });
+  });
+
+  group('Sem categoria', () {
+    List<ShoppingItem> semCategoria() =>
+        controller.getItemsByCategory(semCategoriaId);
+
+    test('Deve exibir item adicionado pela seção', () async {
+      await controller.addItem('Arroz', semCategoriaId);
+
+      expect(semCategoria().single.name, 'Arroz');
+      expect(controller.getItemsByCategory(null).single.name, 'Arroz');
+      expect(semCategoria().single.categoryId, isNull);
+    });
+
+    test('Deve exibir item movido para a seção', () async {
+      await controller.addCategory('Mercearia');
+      final categoryId = controller.categories.first.id;
+      await controller.addItem('Arroz', categoryId);
+
+      await controller.moveItemToCategory(
+        controller.allItems.first.id,
+        semCategoriaId,
+      );
+
+      expect(semCategoria().single.name, 'Arroz');
+      expect(controller.getItemsByCategory(categoryId), isEmpty);
+    });
+
+    test('Deve exibir item copiado para a seção', () async {
+      await controller.addCategory('Mercearia');
+      final categoryId = controller.categories.first.id;
+      await controller.addItem('Arroz', categoryId);
+
+      await controller.copyItemToCategory(
+        controller.allItems.first.id,
+        semCategoriaId,
+      );
+
+      expect(semCategoria().single.name, 'Arroz');
+      expect(controller.getItemsByCategory(categoryId).length, 1);
+    });
+
+    test('Deve exibir item restaurado com o ID virtual', () async {
+      await controller.addItem('Arroz', null);
+      final item = controller.allItems.first;
+      await controller.removeItem(item.id);
+
+      await controller.restoreItem(item.copyWith(categoryId: semCategoriaId));
+
+      expect(semCategoria().single.name, 'Arroz');
+    });
+
+    test('Deve recuperar itens antigos salvos com o ID virtual', () async {
+      final listId = controller.activeListId!;
+      await repository.saveItems(listId, [
+        ShoppingItem.create(
+          id: 'antigo',
+          name: 'Feijão',
+          categoryId: semCategoriaId,
+        ),
+      ]);
+
+      await controller.reloadForOwner();
+
+      expect(semCategoria().single.name, 'Feijão');
+    });
+
+    test('Não deve enviar o ID virtual ao Supabase', () async {
+      final supabase = _FakeSupabaseListService();
+      controller.setSupabaseContext(supabase, 'usuario');
+
+      await controller.addItem('Arroz', semCategoriaId);
+      final item = controller.allItems.first;
+      await controller.copyItemToCategory(item.id, semCategoriaId);
+      await controller.restoreItem(item.copyWith(categoryId: semCategoriaId));
+
+      expect(supabase.insertedCategoryIds, [null, null, null]);
     });
   });
 

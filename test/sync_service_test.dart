@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:checklist_app/features/shopping_list/models/pending_operation.dart';
@@ -8,6 +10,14 @@ void main() {
   late SyncQueueRepository queueRepo;
   late SyncService syncService;
   late MockSupabaseListService mockSupabaseService;
+  late FakeConnectivity connectivity;
+
+  /// Simula a volta da conexão. As operações são enfileiradas offline para que
+  /// o envio automático de [SyncService.enqueue] não concorra com este.
+  Future<void> processQueueOnline() async {
+    connectivity.online = true;
+    await syncService.processQueue();
+  }
 
   setUp(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -15,15 +25,18 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     queueRepo = SyncQueueRepository(prefs);
     mockSupabaseService = MockSupabaseListService();
+    connectivity = FakeConnectivity();
     syncService = SyncService(
       queueRepo: queueRepo,
       supabaseService: mockSupabaseService,
+      connectivity: connectivity,
     );
     await syncService.initialize();
   });
 
   tearDown(() {
     syncService.dispose();
+    connectivity.close();
   });
 
   group('SyncService', () {
@@ -45,6 +58,25 @@ void main() {
       expect(queue.length, 1);
       expect(queue.first.id, 'op-1');
       expect(syncService.pendingCount, 1);
+      expect(mockSupabaseService.insertManualListCalled, false);
+    });
+
+    test('Deve processar fila quando a conexão volta', () async {
+      await syncService.enqueue(
+        PendingOperation(
+          id: 'op-reconnect',
+          type: PendingOperationType.renameList,
+          payload: {'listId': 'list-123', 'newName': 'New Name'},
+          timestamp: DateTime.now(),
+        ),
+      );
+      expect(mockSupabaseService.updateListNameCalled, false);
+
+      connectivity.reconnect();
+      await Future.delayed(const Duration(milliseconds: 100));
+
+      expect(await queueRepo.loadQueue(), isEmpty);
+      expect(mockSupabaseService.updateListNameCalled, true);
     });
 
     test('Deve processar fila quando online', () async {
@@ -59,7 +91,7 @@ void main() {
       await syncService.enqueue(operation);
 
       // Process queue (simulates coming back online)
-      await syncService.processQueue();
+      await processQueueOnline();
 
       // Verify operation was removed from queue
       final queue = await queueRepo.loadQueue();
@@ -86,7 +118,7 @@ void main() {
       await syncService.enqueue(operation);
 
       // Process queue
-      await syncService.processQueue();
+      await processQueueOnline();
 
       // Verify retry count was incremented
       final queue = await queueRepo.loadQueue();
@@ -104,13 +136,13 @@ void main() {
         type: PendingOperationType.renameList,
         payload: {'listId': 'list-789', 'newName': 'Failed Name'},
         timestamp: DateTime.now(),
+        retryCount: SyncService.maxRetries,
       );
 
-      // Set retry count to max
-      await queueRepo.updateRetryCount('op-4', SyncService.maxRetries);
+      await syncService.enqueue(operation);
 
       // Process queue
-      await syncService.processQueue();
+      await processQueueOnline();
 
       // Verify operation was removed from queue
       final queue = await queueRepo.loadQueue();
@@ -135,7 +167,7 @@ void main() {
       await syncService.enqueue(operation);
 
       // Process queue (simulates coming back online)
-      await syncService.processQueue();
+      await processQueueOnline();
 
       // Verify operation was removed from queue
       final queue = await queueRepo.loadQueue();
@@ -149,9 +181,7 @@ void main() {
     });
 
     test('Deve processar fila imediatamente quando online', () async {
-      // Mock connectivity to return online
-      // Note: In unit tests, connectivity_plus throws MissingPluginException
-      // This test documents the expected behavior when online
+      connectivity.online = true;
 
       final operation = PendingOperation(
         id: 'op-6',
@@ -185,7 +215,7 @@ void main() {
       await syncService.enqueue(operation);
 
       // Process queue
-      await syncService.processQueue();
+      await processQueueOnline();
 
       // Verify retry count was incremented
       final queue = await queueRepo.loadQueue();
@@ -209,7 +239,7 @@ void main() {
         await syncService.enqueue(operation);
 
         // Process queue
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue
         final queue = await queueRepo.loadQueue();
@@ -236,7 +266,7 @@ void main() {
         await syncService.enqueue(operation);
 
         // Process queue
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue (skipped)
         final queue = await queueRepo.loadQueue();
@@ -254,7 +284,7 @@ void main() {
           id: 'op-cat-1',
           type: PendingOperationType.createCategory,
           payload: {
-            'listId': 'list-123',
+            'listId': '550e8400-e29b-41d4-a716-446655440000',
             'name': 'Hortifruti',
             'corHex': '#E3F2FD',
             'ordem': 1,
@@ -265,7 +295,7 @@ void main() {
         await syncService.enqueue(operation);
 
         // Process queue (simulates coming back online)
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue
         final queue = await queueRepo.loadQueue();
@@ -306,7 +336,7 @@ void main() {
         );
 
         await syncService.enqueue(operation);
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Give the stream a tick to deliver
         await Future.delayed(Duration.zero);
@@ -325,14 +355,14 @@ void main() {
         final operation = PendingOperation(
           id: 'op-cat-2',
           type: PendingOperationType.updateCategory,
-          payload: {'categoryId': 'cat-123', 'newName': 'Novo nome'},
+          payload: {'categoryId': '550e8400-e29b-41d4-a716-446655440010', 'newName': 'Novo nome'},
           timestamp: DateTime.now(),
         );
 
         await syncService.enqueue(operation);
 
         // Process queue
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue
         final queue = await queueRepo.loadQueue();
@@ -340,7 +370,7 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.updateCategoryNameCalled, true);
-        expect(mockSupabaseService.lastCategoryId, 'cat-123');
+        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440010');
         expect(mockSupabaseService.lastCategoryName, 'Novo nome');
       });
 
@@ -349,14 +379,14 @@ void main() {
         final operation = PendingOperation(
           id: 'op-cat-3',
           type: PendingOperationType.updateCategory,
-          payload: {'categoryId': 'cat-456', 'newCorHex': '#FFCCBC'},
+          payload: {'categoryId': '550e8400-e29b-41d4-a716-446655440011', 'newCorHex': '#FFCCBC'},
           timestamp: DateTime.now(),
         );
 
         await syncService.enqueue(operation);
 
         // Process queue
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue
         final queue = await queueRepo.loadQueue();
@@ -364,7 +394,7 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.updateCategoryColorCalled, true);
-        expect(mockSupabaseService.lastCategoryId, 'cat-456');
+        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440011');
         expect(mockSupabaseService.lastCategoryCorHex, '#FFCCBC');
       });
 
@@ -373,14 +403,14 @@ void main() {
         final operation = PendingOperation(
           id: 'op-cat-4',
           type: PendingOperationType.updateCategory,
-          payload: {'categoryId': 'cat-789', 'newColapsada': true},
+          payload: {'categoryId': '550e8400-e29b-41d4-a716-446655440012', 'newColapsada': true},
           timestamp: DateTime.now(),
         );
 
         await syncService.enqueue(operation);
 
         // Process queue
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue
         final queue = await queueRepo.loadQueue();
@@ -388,7 +418,7 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.updateCategoryCollapsedCalled, true);
-        expect(mockSupabaseService.lastCategoryId, 'cat-789');
+        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440012');
         expect(mockSupabaseService.lastCategoryColapsada, true);
       });
 
@@ -397,14 +427,14 @@ void main() {
         final operation = PendingOperation(
           id: 'op-cat-5',
           type: PendingOperationType.updateCategory,
-          payload: {'categoryId': 'cat-abc', 'newOrdem': 3},
+          payload: {'categoryId': '550e8400-e29b-41d4-a716-446655440013', 'newOrdem': 3},
           timestamp: DateTime.now(),
         );
 
         await syncService.enqueue(operation);
 
         // Process queue
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue
         final queue = await queueRepo.loadQueue();
@@ -412,7 +442,7 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.updateCategoryOrderCalled, true);
-        expect(mockSupabaseService.lastCategoryId, 'cat-abc');
+        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440013');
         expect(mockSupabaseService.lastCategoryOrdem, 3);
       });
 
@@ -421,14 +451,14 @@ void main() {
         final operation = PendingOperation(
           id: 'op-cat-6',
           type: PendingOperationType.deleteCategory,
-          payload: {'categoryId': 'cat-def'},
+          payload: {'categoryId': '550e8400-e29b-41d4-a716-446655440014'},
           timestamp: DateTime.now(),
         );
 
         await syncService.enqueue(operation);
 
         // Process queue
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue
         final queue = await queueRepo.loadQueue();
@@ -436,7 +466,7 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.deleteCategoryCalled, true);
-        expect(mockSupabaseService.lastCategoryId, 'cat-def');
+        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440014');
       });
 
       test('Deve pular createCategory com listId inválido', () async {
@@ -456,7 +486,7 @@ void main() {
         await syncService.enqueue(operation);
 
         // Process queue
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue (skipped)
         final queue = await queueRepo.loadQueue();
@@ -481,7 +511,7 @@ void main() {
         await syncService.enqueue(operation);
 
         // Process queue
-        await syncService.processQueue();
+        await processQueueOnline();
 
         // Verify operation was removed from queue (skipped)
         final queue = await queueRepo.loadQueue();
@@ -515,7 +545,7 @@ void main() {
         );
 
         await syncService.enqueue(operation);
-        await syncService.processQueue();
+        await processQueueOnline();
 
         final queue = await queueRepo.loadQueue();
         expect(queue.length, 0);
@@ -558,7 +588,7 @@ void main() {
         );
 
         await syncService.enqueue(operation);
-        await syncService.processQueue();
+        await processQueueOnline();
         await Future.delayed(Duration.zero);
 
         expect(events.length, 1);
@@ -583,7 +613,7 @@ void main() {
         );
 
         await syncService.enqueue(operation);
-        await syncService.processQueue();
+        await processQueueOnline();
 
         final queue = await queueRepo.loadQueue();
         expect(queue.length, 0);
@@ -604,7 +634,7 @@ void main() {
         );
 
         await syncService.enqueue(operation);
-        await syncService.processQueue();
+        await processQueueOnline();
 
         final queue = await queueRepo.loadQueue();
         expect(queue.length, 0);
@@ -638,7 +668,7 @@ void main() {
         );
 
         await syncService.enqueue(operation);
-        await syncService.processQueue();
+        await processQueueOnline();
 
         final queue = await queueRepo.loadQueue();
         expect(queue.length, 0);
@@ -658,7 +688,7 @@ void main() {
         );
 
         await syncService.enqueue(operation);
-        await syncService.processQueue();
+        await processQueueOnline();
 
         final queue = await queueRepo.loadQueue();
         expect(queue.length, 0);
@@ -675,7 +705,7 @@ void main() {
         );
 
         await syncService.enqueue(operation);
-        await syncService.processQueue();
+        await processQueueOnline();
 
         final queue = await queueRepo.loadQueue();
         expect(queue.length, 0);
@@ -684,6 +714,29 @@ void main() {
       });
     });
   });
+}
+
+/// Conectividade controlada pelo teste. Começa offline.
+class FakeConnectivity implements Connectivity {
+  final _changes = StreamController<List<ConnectivityResult>>.broadcast();
+  bool online = false;
+
+  List<ConnectivityResult> get _result => [
+    online ? ConnectivityResult.wifi : ConnectivityResult.none,
+  ];
+
+  void reconnect() {
+    online = true;
+    _changes.add(_result);
+  }
+
+  void close() => _changes.close();
+
+  @override
+  Future<List<ConnectivityResult>> checkConnectivity() async => _result;
+
+  @override
+  Stream<List<ConnectivityResult>> get onConnectivityChanged => _changes.stream;
 }
 
 /// Mock implementation of SupabaseListService for testing

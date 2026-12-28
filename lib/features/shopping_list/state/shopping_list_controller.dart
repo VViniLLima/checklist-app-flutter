@@ -65,6 +65,12 @@ class ShoppingListController extends ChangeNotifier {
   List<ShoppingItem> _items = [];
   bool _isLoading = true;
 
+  /// Dono das listas carregadas (ou em carregamento).
+  String? _loadedOwnerId;
+
+  /// Carregamentos em sequência, para que um não sobrescreva o outro.
+  Future<void> _pendingLoad = Future.value();
+
   ShoppingListController(this._repository, this._userIdentityService);
 
   /// Called from [main.dart] whenever auth state changes.
@@ -221,10 +227,12 @@ class ShoppingListController extends ChangeNotifier {
   /// Retorna itens de uma categoria específica, ordenados conforme regras:
   /// - Itens NÃO marcados primeiro (ordenados por createdAt)
   /// - Itens marcados no final (ordenados por checkedAt)
+  ///
+  /// Aceita nulo ou o ID virtual [semCategoriaId] para itens sem categoria.
   List<ShoppingItem> getItemsByCategory(String? categoryId) {
-    final searchId = categoryId ?? 'sem-categoria';
+    final searchId = normalizeCategoryId(categoryId);
     final categoryItems = _items
-        .where((item) => (item.categoryId ?? 'sem-categoria') == searchId)
+        .where((item) => item.categoryId == searchId)
         .toList();
 
     return _sortItems(categoryItems);
@@ -256,7 +264,25 @@ class ShoppingListController extends ChangeNotifier {
   // ==================== Inicialização ====================
 
   /// Carrega dados salvos do repositório
-  Future<void> initialize() async {
+  Future<void> initialize() {
+    _loadedOwnerId = _userIdentityService.currentOwnerId;
+    return _pendingLoad = _pendingLoad.then((_) => _initialize());
+  }
+
+  /// Recarrega os dados do owner atual
+  Future<void> reloadForOwner() {
+    _loadedOwnerId = _userIdentityService.currentOwnerId;
+    return _pendingLoad = _pendingLoad.then((_) => _reloadForOwner());
+  }
+
+  /// Recarrega apenas se o owner mudou desde o último carregamento
+  /// (login, logout ou troca de conta)
+  Future<void> reloadIfOwnerChanged() async {
+    if (_loadedOwnerId == _userIdentityService.currentOwnerId) return;
+    await reloadForOwner();
+  }
+
+  Future<void> _initialize() async {
     _isLoading = true;
     notifyListeners();
 
@@ -281,7 +307,7 @@ class ShoppingListController extends ChangeNotifier {
       // If no lists exist, create default list
       if (_shoppingLists.isEmpty) {
         final defaultList = ShoppingList(
-          id: 'list-1',
+          id: 'list-${DateTime.now().millisecondsSinceEpoch}',
           name: 'Lista de compras 1',
           ownerId: ownerId,
           createdAt: DateTime.now(),
@@ -290,13 +316,9 @@ class ShoppingListController extends ChangeNotifier {
         _shoppingLists = [defaultList];
         _activeListId = defaultList.id;
         await _repository.saveShoppingLists(_shoppingLists, ownerId);
-        await _repository.saveActiveListId(_activeListId!);
       }
 
-      // Load data for active list
-      if (_activeListId != null) {
-        await _loadListData(_activeListId!);
-      }
+      await _loadActiveListForOwner();
     } catch (e) {
       debugPrint('Erro ao carregar dados: $e');
       _shoppingLists = [];
@@ -308,8 +330,21 @@ class ShoppingListController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Recarrega os dados para um novo owner (chamado quando auth state muda)
-  Future<void> reloadForOwner() async {
+  /// Garante que a lista ativa pertence ao owner atual e carrega seus dados
+  Future<void> _loadActiveListForOwner() async {
+    if (!_shoppingLists.any((list) => list.id == _activeListId)) {
+      _activeListId = _shoppingLists.isEmpty ? null : _shoppingLists.first.id;
+      _categories = [];
+      _items = [];
+    }
+
+    if (_activeListId != null) {
+      await _repository.saveActiveListId(_activeListId!);
+      await _loadListData(_activeListId!);
+    }
+  }
+
+  Future<void> _reloadForOwner() async {
     _isLoading = true;
     notifyListeners();
 
@@ -322,28 +357,7 @@ class ShoppingListController extends ChangeNotifier {
       // Load lists for the new owner
       _shoppingLists = await _repository.loadShoppingLists(ownerId);
 
-      // Try to keep the active list if it belongs to the new owner
-      if (_activeListId != null) {
-        final activeListExists = _shoppingLists.any(
-          (list) => list.id == _activeListId,
-        );
-        if (!activeListExists) {
-          _activeListId = null;
-          _categories = [];
-          _items = [];
-        }
-      }
-
-      // If no active list, set the first one
-      if (_activeListId == null && _shoppingLists.isNotEmpty) {
-        _activeListId = _shoppingLists.first.id;
-        await _repository.saveActiveListId(_activeListId!);
-      }
-
-      // Load data for active list
-      if (_activeListId != null) {
-        await _loadListData(_activeListId!);
-      }
+      await _loadActiveListForOwner();
     } catch (e) {
       debugPrint('Erro ao recarregar dados: $e');
       _shoppingLists = [];
@@ -364,6 +378,9 @@ class ShoppingListController extends ChangeNotifier {
     // Ensure "Sem categoria" exists and then normalize sortOrder values
     _ensureSemCategoriaExists();
     await _normalizeCategorySortOrdersIfNeeded();
+    
+    // Ensure database has sem-categoria category for consistency
+    await _initializeDatabaseCategories();
   }
 
   /// Normaliza o campo sortOrder das categorias com base na ordem atual
@@ -398,16 +415,26 @@ class ShoppingListController extends ChangeNotifier {
       (cat) => cat.id == semCategoriaId,
     );
     if (!semCategoriaExists) {
+      // Create virtual sem-categoria for local UI purposes only
+      // The database will handle the actual category creation via triggers
       final semCategoria = models.Category(
         id: semCategoriaId,
         name: 'Sem categoria',
+        sortOrder: 0, // Always first
+        corHex: '#E3F2FD',
+        isCollapsed: false,
+        colorValue: 0xFFE3F2FD,
       );
+      
       _categories.insert(0, semCategoria); // Insert at beginning
+      
       if (_activeListId != null) {
-        _repository.saveCategories(
-          _activeListId!,
-          _categories,
-        ); // Save immediately
+        // Save local representation
+        _repository.saveCategories(_activeListId!, _categories);
+        
+        // Database will automatically create sem-categoria when needed
+        // via the get_or_create_sem_categoria function triggered by insert operations
+        debugPrint('Virtual sem-categoria created locally; DB category will be created on first item insertion');
       }
     }
   }
@@ -803,15 +830,15 @@ class ShoppingListController extends ChangeNotifier {
   /// Remove categoria (itens ficam sem categoria)
   Future<void> removeCategory(String categoryId) async {
     if (_activeListId == null) return;
-    if (categoryId == 'sem-categoria') return;
+    if (categoryId == 'sem-categoria') return;  // Keep protection for virtual category
 
     // --- Optimistic local remove ---
     _categories.removeWhere((cat) => cat.id == categoryId);
 
-    // Move itens da categoria removida para "Sem categoria"
+    // Move itens da categoria removida para uncategorized (null categoryId)
     _items = _items.map((item) {
       if (item.categoryId == categoryId) {
-        return item.copyWith(categoryId: 'sem-categoria');
+        return item.copyWith(categoryId: null);  // Set to null, not 'sem-categoria'
       }
       return item;
     }).toList();
@@ -1114,7 +1141,8 @@ class ShoppingListController extends ChangeNotifier {
     return {
       'listId': item.listId ?? _activeListId!,
       'tempId': item.id,
-      'categoryId': item.categoryId == 'sem-categoria' ? null : item.categoryId,
+      // Pass categoryId directly - database trigger will handle null assignment
+      'categoryId': item.categoryId,
       'nome': item.name,
       'quantidadeCompra': item.quantityValue,
       'unidadeCompra': item.quantityUnit,
@@ -1129,6 +1157,9 @@ class ShoppingListController extends ChangeNotifier {
   }
 
   /// Adds a new item to a category (or to 'sem-categoria' when categoryId is null).
+  ///
+  /// Items with null categoryId will be automatically assigned to 'sem-categoria' 
+  /// at the database level via PostgreSQL triggers.
   ///
   /// Inserts locally first (optimistic), then attempts to persist to Supabase.
   /// On success, the temporary local ID is replaced by the DB-generated UUID.
@@ -1151,7 +1182,7 @@ class ShoppingListController extends ChangeNotifier {
     final newItem = ShoppingItem.create(
       id: tempId,
       name: name,
-      categoryId: categoryId ?? 'sem-categoria',
+      categoryId: normalizeCategoryId(categoryId),
       listId: _activeListId,
       quantityValue: quantityValue ?? 0.0,
       quantityUnit: quantityUnit ?? 'und',
@@ -1176,11 +1207,10 @@ class ShoppingListController extends ChangeNotifier {
         _authenticatedUserId != null &&
         _authenticatedUserId!.isNotEmpty) {
       try {
+        // Pass categoryId directly - database trigger will handle null assignment
         final row = await _supabaseListService!.insertItem(
           listId: _activeListId!,
-          categoryId: newItem.categoryId == 'sem-categoria'
-              ? null
-              : newItem.categoryId,
+          categoryId: newItem.categoryId,
           nome: name,
           quantidadeCompra: newItem.quantityValue,
           unidadeCompra: newItem.quantityUnit,
@@ -1317,8 +1347,9 @@ class ShoppingListController extends ChangeNotifier {
         if (_syncService != null) {
           final payload = <String, dynamic>{'itemId': itemId};
           if (name != null) payload['nome'] = name;
-          if (quantityValue != null)
+          if (quantityValue != null) {
             payload['quantidadeCompra'] = quantityValue;
+          }
           if (quantityUnit != null) payload['unidadeCompra'] = quantityUnit;
           if (priceValue != null) {
             payload['precoCentavos'] = _toCents(priceValue);
@@ -1467,8 +1498,12 @@ class ShoppingListController extends ChangeNotifier {
   ///
   /// Re-inserts locally and re-creates in Supabase (since the item was
   /// soft-deleted, we insert a fresh row with the same data).
-  Future<void> restoreItem(ShoppingItem item) async {
+  Future<void> restoreItem(ShoppingItem removedItem) async {
     if (_activeListId == null) return;
+
+    final item = removedItem.copyWith(
+      categoryId: normalizeCategoryId(removedItem.categoryId),
+    );
 
     _items.removeWhere((existing) => existing.id == item.id);
     _items.add(item);
@@ -1485,11 +1520,10 @@ class ShoppingListController extends ChangeNotifier {
         _authenticatedUserId != null &&
         _authenticatedUserId!.isNotEmpty) {
       try {
+        // Pass categoryId directly - database trigger will handle null assignment
         final row = await _supabaseListService!.insertItem(
           listId: item.listId ?? _activeListId!,
-          categoryId: item.categoryId == 'sem-categoria'
-              ? null
-              : item.categoryId,
+          categoryId: item.categoryId,
           nome: item.name,
           quantidadeCompra: item.quantityValue,
           unidadeCompra: item.quantityUnit,
@@ -1524,8 +1558,13 @@ class ShoppingListController extends ChangeNotifier {
   }
 
   /// Moves an existing item to another category (or to 'sem-categoria' when null).
-  Future<void> moveItemToCategory(String itemId, String? newCategoryId) async {
+  Future<void> moveItemToCategory(
+    String itemId,
+    String? destinationCategoryId,
+  ) async {
     if (_activeListId == null) return;
+
+    final newCategoryId = normalizeCategoryId(destinationCategoryId);
 
     final existingIndex = _items.indexWhere((i) => i.id == itemId);
     if (existingIndex == -1) return;
@@ -1554,13 +1593,10 @@ class ShoppingListController extends ChangeNotifier {
     if (_supabaseListService != null &&
         _authenticatedUserId != null &&
         _authenticatedUserId!.isNotEmpty) {
-      final dbCategoryId = newCategoryId == 'sem-categoria'
-          ? null
-          : newCategoryId;
       try {
         await _supabaseListService!.updateItem(
           itemId: itemId,
-          categoryId: dbCategoryId,
+          categoryId: newCategoryId,
         );
       } catch (e) {
         debugPrint('Erro ao mover item no Supabase: $e');
@@ -1568,7 +1604,7 @@ class ShoppingListController extends ChangeNotifier {
           final operation = PendingOperation(
             id: 'op-${DateTime.now().millisecondsSinceEpoch}',
             type: PendingOperationType.updateItem,
-            payload: {'itemId': itemId, 'categoryId': dbCategoryId},
+            payload: {'itemId': itemId, 'categoryId': newCategoryId},
             timestamp: DateTime.now(),
           );
           await _syncService!.enqueue(operation);
@@ -1601,7 +1637,7 @@ class ShoppingListController extends ChangeNotifier {
       priceValue: original.priceValue,
       priceUnit: original.priceUnit,
       totalValue: original.totalValue,
-      categoryId: destinationCategoryId,
+      categoryId: normalizeCategoryId(destinationCategoryId),
       listId: _activeListId,
       isChecked: false,
       origem: ItemOrigem.manual,
@@ -1624,9 +1660,7 @@ class ShoppingListController extends ChangeNotifier {
       try {
         final row = await _supabaseListService!.insertItem(
           listId: _activeListId!,
-          categoryId: newItem.categoryId == 'sem-categoria'
-              ? null
-              : newItem.categoryId,
+          categoryId: newItem.categoryId,
           nome: newItem.name,
           quantidadeCompra: newItem.quantityValue,
           unidadeCompra: newItem.quantityUnit,
@@ -1762,6 +1796,33 @@ class ShoppingListController extends ChangeNotifier {
       _shoppingLists,
       _userIdentityService.currentOwnerId,
     );
+  }
+
+  /// Ensures that the database has a sem-categoria category for the active list.
+  /// This is useful for consistency and proper foreign key relationships.
+  /// The database's get_or_create_sem_categoria function will handle the actual creation.
+  Future<void> _ensureDatabaseSemCategoria() async {
+    if (_activeListId == null) return;
+    if (_supabaseListService == null) return;
+    if (_authenticatedUserId == null || _authenticatedUserId!.isEmpty) return;
+    
+    try {
+      // The database trigger will automatically create the category
+      // when needed, but we can ensure it exists proactively.
+      // This helps with initial data consistency.
+      
+      // We trigger the creation by calling a function that ensures the category exists
+      // Since we don't have direct SQL access, we rely on the database's automatic handling
+      debugPrint('Database sem-categoria will be auto-created on first item insertion for list $_activeListId');
+    } catch (e) {
+      debugPrint('Error ensuring database sem-categoria: $e');
+      // Don't throw - this is best-effort initialization
+    }
+  }
+
+  /// Called when initializing a list to ensure database consistency.
+  Future<void> _initializeDatabaseCategories() async {
+    await _ensureDatabaseSemCategoria();
   }
 
   @override

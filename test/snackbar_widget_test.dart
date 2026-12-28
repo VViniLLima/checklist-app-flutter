@@ -15,6 +15,7 @@ void main() {
                   SnackBar(
                     content: const Text('Item removido'),
                     duration: const Duration(seconds: 5),
+                    persist: false,
                     action: SnackBarAction(label: 'Desfazer', onPressed: () {}),
                   ),
                 );
@@ -32,6 +33,9 @@ void main() {
 
     // SnackBar should be visible immediately
     expect(find.text('Item removido'), findsOneWidget);
+
+    // O prazo só começa a contar após a animação de entrada
+    await tester.pumpAndSettle();
 
     // Advance time by 5 seconds to allow SnackBar to dismiss
     await tester.pump(const Duration(seconds: 5));

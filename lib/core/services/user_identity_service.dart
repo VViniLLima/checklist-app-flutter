@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../features/auth/state/auth_controller.dart';
 
 /// Service that manages user identity for data isolation.
 ///
@@ -36,18 +35,13 @@ class UserIdentityService extends ChangeNotifier {
 
   /// Initialize the service.
   ///
-  /// Loads or generates a persistent guest ID and sets up auth state listening.
-  Future<void> initialize(AuthController authController) async {
+  /// Loads or generates the persistent guest ID. Must complete before any list
+  /// is loaded, otherwise [currentOwnerId] is empty for guests.
+  Future<void> initialize() async {
     if (_isInitialized) return;
 
     // Load or generate persistent guest ID
     await _loadOrGenerateGuestId();
-
-    // Listen to auth state changes
-    authController.addListener(_onAuthStateChanged);
-
-    // Set initial auth state
-    _onAuthStateChanged();
 
     _isInitialized = true;
     notifyListeners();
@@ -76,13 +70,6 @@ class UserIdentityService extends ChangeNotifier {
 
     final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
-  }
-
-  /// Handle auth state changes from AuthController.
-  void _onAuthStateChanged() {
-    // This will be called when AuthController notifies
-    // We'll get the current user ID from the controller
-    // The actual implementation will be done via a callback or direct access
   }
 
   /// Update the authenticated user ID.

@@ -149,6 +149,8 @@ class SupabaseListService {
   ///
   /// [precoCentavos] is the unit price in cents (e.g. 250 = R$2.50).
   /// [totalCentavos] is the total value in cents.
+  /// [categoryId] can be null - if so, the database trigger will automatically
+  /// assign a 'sem-categoria' category for the list via the get_or_create_sem_categoria function.
   ///
   /// Returns the full inserted row, including the DB-generated [id].
   /// Throws a [PostgrestException] or [Exception] on failure.
@@ -360,6 +362,24 @@ class SupabaseListService {
         '[finalizeList] STEP 2 — INSERT FAILED (${e.runtimeType}): $e',
       );
       rethrow;
+    }
+  }
+
+  /// Gets the sem-categoria category ID for a specific list.
+  /// Returns null if it doesn't exist yet (it will be created automatically by the database trigger).
+  Future<String?> getSemCategoriaCategoryId(String listId) async {
+    try {
+      final response = await _client
+          .from('categorias_da_lista')
+          .select('id')
+          .eq('lista_id', listId)
+          .eq('nome', 'Sem categoria')
+          .maybeSingle();
+      
+      return response?['id'] as String?;
+    } catch (e) {
+      debugPrint('Error getting sem-categoria category ID: $e');
+      return null;
     }
   }
 }

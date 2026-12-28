@@ -57,7 +57,11 @@ class ShoppingRepository {
     return allLists.where((list) => list.ownerId == ownerId).toList();
   }
 
-  /// Carrega todas as listas sem filtro (usado apenas para migração)
+  /// Carrega todas as listas sem filtro.
+  ///
+  /// Versões anteriores salvavam a lista padrão repetida, com o mesmo ID e o
+  /// mesmo conteúdo. Mantém só a primeira de cada dono, que é a que recebia as
+  /// alterações do usuário.
   Future<List<ShoppingList>> loadAllShoppingListsRaw() async {
     final jsonString = _prefs.getString(_listsKey);
     if (jsonString == null || jsonString.isEmpty) {
@@ -66,8 +70,10 @@ class ShoppingRepository {
 
     try {
       final List<dynamic> jsonList = jsonDecode(jsonString);
+      final seen = <(String, String)>{};
       return jsonList
           .map((json) => ShoppingList.fromJson(json as Map<String, dynamic>))
+          .where((list) => seen.add((list.ownerId, list.id)))
           .toList();
     } catch (e) {
       return [];
@@ -192,7 +198,7 @@ class ShoppingRepository {
 
     // Cria a primeira lista
     final firstList = ShoppingList(
-      id: 'list-1',
+      id: 'list-${DateTime.now().millisecondsSinceEpoch}',
       name: 'Lista de compras 1',
       ownerId: ownerId,
       createdAt: DateTime.now(),
