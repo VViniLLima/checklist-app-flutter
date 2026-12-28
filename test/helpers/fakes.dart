@@ -56,6 +56,16 @@ class FakeDatabase implements SupabaseListService {
   /// Simula uma resposta perdida: a gravação ocorre, mas o app não fica sabendo.
   bool loseNextResponse = false;
 
+  /// Como o gatilho calculate_item_total: ignora o total enviado pelo app.
+  Map<String, Object?> _withTotal(Map<String, Object?> item) {
+    item['total'] =
+        ((item['quantidade'] as double) *
+                (item['fator'] as double) *
+                (item['preco'] as int))
+            .round();
+    return item;
+  }
+
   void _begin() {
     requests++;
     if (!connectivity.online) throw Exception('sem conexão');
@@ -80,6 +90,7 @@ class FakeDatabase implements SupabaseListService {
     String? descricao,
     String moeda = 'BRL',
     String origem = 'manual',
+    bool favorita = false,
   }) async {
     _begin();
     _require(!refusedNames.contains(name), 'recusado', '23514');
@@ -90,7 +101,12 @@ class FakeDatabase implements SupabaseListService {
     );
     lists.putIfAbsent(
       id,
-      () => {'usuario_id': userId, 'nome': name, 'origem': origem},
+      () => {
+        'usuario_id': userId,
+        'nome': name,
+        'origem': origem,
+        'favorita': favorita,
+      },
     );
     _end();
   }
@@ -114,7 +130,12 @@ class FakeDatabase implements SupabaseListService {
     );
     categories.putIfAbsent(
       id,
-      () => {'lista_id': listId, 'nome': name, 'cor_hex': corHex},
+      () => {
+        'lista_id': listId,
+        'nome': name,
+        'cor_hex': corHex,
+        'ordem': ordem,
+      },
     );
     _end();
   }
@@ -129,6 +150,7 @@ class FakeDatabase implements SupabaseListService {
     required String unidadeCompra,
     required int precoCentavos,
     required String unidadePreco,
+    required double fatorConversao,
     required int totalCentavos,
     required bool completo,
     required String origem,
@@ -152,7 +174,15 @@ class FakeDatabase implements SupabaseListService {
     );
     items.putIfAbsent(
       id,
-      () => {'lista_id': listId, 'categoria_id': categoryId, 'nome': nome},
+      () => _withTotal({
+        'lista_id': listId,
+        'categoria_id': categoryId,
+        'nome': nome,
+        'completo': completo,
+        'quantidade': quantidadeCompra,
+        'preco': precoCentavos,
+        'fator': fatorConversao,
+      }),
     );
     _end();
   }
@@ -162,10 +192,12 @@ class FakeDatabase implements SupabaseListService {
     required String itemId,
     String? nome,
     String? categoryId,
+    bool clearCategory = false,
     double? quantidadeCompra,
     String? unidadeCompra,
     int? precoCentavos,
     String? unidadePreco,
+    double? fatorConversao,
     int? totalCentavos,
     bool? completo,
     DateTime? completoEm,
@@ -174,8 +206,18 @@ class FakeDatabase implements SupabaseListService {
     String? descricao,
   }) async {
     _begin();
-    if (nome != null) items[itemId]?['nome'] = nome;
-    if (completo != null) items[itemId]?['completo'] = completo;
+    final item = items[itemId];
+    if (item != null) {
+      item.addAll({
+        'nome': ?nome,
+        'completo': ?completo,
+        'quantidade': ?quantidadeCompra,
+        'preco': ?precoCentavos,
+        'fator': ?fatorConversao,
+        if (categoryId != null || clearCategory) 'categoria_id': categoryId,
+      });
+      _withTotal(item);
+    }
     _end();
   }
 
@@ -196,6 +238,31 @@ class FakeDatabase implements SupabaseListService {
   Future<void> deleteCategory(String categoryId) async {
     _begin();
     categories.remove(categoryId);
+    // ON DELETE SET NULL (migração 005)
+    for (final item in items.values) {
+      if (item['categoria_id'] == categoryId) item['categoria_id'] = null;
+    }
+    _end();
+  }
+
+  @override
+  Future<void> updateCategoryColor(String categoryId, String corHex) async {
+    _begin();
+    categories[categoryId]?['cor_hex'] = corHex;
+    _end();
+  }
+
+  @override
+  Future<void> updateCategoryOrder(String categoryId, int ordem) async {
+    _begin();
+    categories[categoryId]?['ordem'] = ordem;
+    _end();
+  }
+
+  @override
+  Future<void> updateListFavorite(String listId, bool favorita) async {
+    _begin();
+    lists[listId]?['favorita'] = favorita;
     _end();
   }
 

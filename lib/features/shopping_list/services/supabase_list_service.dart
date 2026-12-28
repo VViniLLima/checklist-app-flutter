@@ -25,6 +25,7 @@ class SupabaseListService {
     String? descricao,
     String moeda = 'BRL',
     String origem = 'manual',
+    bool favorita = false,
   }) async {
     await _client
         .from('listas_do_usuario')
@@ -40,6 +41,7 @@ class SupabaseListService {
             'status': 'ativa',
             'moeda': moeda,
             'finalizada_em': null,
+            if (favorita) 'favorita': true,
           },
           onConflict: 'id',
           ignoreDuplicates: true,
@@ -53,6 +55,16 @@ class SupabaseListService {
     await _client
         .from('listas_do_usuario')
         .update({'nome': newName})
+        .eq('id', listId);
+  }
+
+  /// Marca ou desmarca a lista como favorita.
+  ///
+  /// Throws a [PostgrestException] or [Exception] on failure.
+  Future<void> updateListFavorite(String listId, bool favorita) async {
+    await _client
+        .from('listas_do_usuario')
+        .update({'favorita': favorita})
         .eq('id', listId);
   }
 
@@ -168,6 +180,7 @@ class SupabaseListService {
     required String unidadeCompra,
     required int precoCentavos,
     required String unidadePreco,
+    required double fatorConversao,
     required int totalCentavos,
     required bool completo,
     required String origem,
@@ -190,6 +203,7 @@ class SupabaseListService {
             'unidade_compra': unidadeCompra,
             'preco_base_centavos': precoCentavos,
             'unidade_preco': unidadePreco,
+            'fator_conversao': fatorConversao,
             'valor_total_centavos': totalCentavos,
             'completo': completo,
             'completo_em': completoEm?.toUtc().toIso8601String(),
@@ -207,16 +221,19 @@ class SupabaseListService {
 
   /// Updates mutable fields of an item in `public.itens_da_lista`.
   ///
-  /// Only non-null parameters are included in the update payload.
+  /// Only non-null parameters are included in the update payload. Use
+  /// [clearCategory] to leave the item without a category.
   /// Throws a [PostgrestException] or [Exception] on failure.
   Future<void> updateItem({
     required String itemId,
     String? nome,
     String? categoryId,
+    bool clearCategory = false,
     double? quantidadeCompra,
     String? unidadeCompra,
     int? precoCentavos,
     String? unidadePreco,
+    double? fatorConversao,
     int? totalCentavos,
     bool? completo,
     DateTime? completoEm,
@@ -228,7 +245,9 @@ class SupabaseListService {
     final payload = <String, dynamic>{'atualizado_em': now.toIso8601String()};
 
     if (nome != null) payload['nome'] = nome;
-    if (categoryId != null) payload['categoria_id'] = categoryId;
+    if (categoryId != null || clearCategory) {
+      payload['categoria_id'] = categoryId;
+    }
     if (quantidadeCompra != null) {
       payload['quantidade_compra'] = quantidadeCompra;
     }
@@ -237,6 +256,7 @@ class SupabaseListService {
       payload['preco_base_centavos'] = precoCentavos;
     }
     if (unidadePreco != null) payload['unidade_preco'] = unidadePreco;
+    if (fatorConversao != null) payload['fator_conversao'] = fatorConversao;
     if (totalCentavos != null) {
       payload['valor_total_centavos'] = totalCentavos;
     }

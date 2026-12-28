@@ -459,6 +459,13 @@ class ShoppingListController extends ChangeNotifier {
       _userIdentityService.currentOwnerId,
     );
     notifyListeners();
+
+    await _sync([
+      syncOperation(PendingOperationType.updateList, {
+        'listId': listId,
+        'favorita': !current,
+      }),
+    ]);
   }
 
   /// Finaliza uma lista e salva no histórico
@@ -755,12 +762,10 @@ class ShoppingListController extends ChangeNotifier {
 
     // "Sem categoria" só existe no aparelho
     if (categoryId == semCategoriaId) return;
-    final corHex =
-        '#${colorValue.toRadixString(16).padLeft(8, '0').toUpperCase()}';
     await _sync([
       syncOperation(PendingOperationType.updateCategory, {
         'categoryId': categoryId,
-        'newCorHex': corHex,
+        'newCorHex': colorToHex(colorValue),
       }),
     ]);
   }
@@ -848,22 +853,13 @@ class ShoppingListController extends ChangeNotifier {
     _categories = [semCategoria, ...activeCats, ...completedCats];
 
     // Update sortOrder to reflect new persisted order (preserve sem-categoria at 0)
-    for (var i = 0; i < _categories.length; i++) {
-      _categories[i] = _categories[i].copyWith(sortOrder: i);
-    }
+    final reordered = _resequenceCategories();
 
     await _updateActiveListTimestamp();
     await _repository.saveCategories(_activeListId!, _categories);
     notifyListeners();
 
-    await _sync([
-      for (final cat in _categories)
-        if (cat.id != semCategoriaId)
-          syncOperation(PendingOperationType.updateCategory, {
-            'categoryId': cat.id,
-            'newOrdem': cat.sortOrder,
-          }),
-    ]);
+    await _syncCategoryOrder(reordered);
   }
 
   // ==================== Itens ====================
@@ -981,6 +977,10 @@ class ShoppingListController extends ChangeNotifier {
         'unidadeCompra': ?quantityUnit,
         if (priceValue != null) 'precoCentavos': toCents(priceValue),
         'unidadePreco': ?priceUnit,
+        'fatorConversao': ShoppingItem.conversionFactor(
+          updatedItem!.quantityUnit,
+          updatedItem!.priceUnit,
+        ),
         if (totalValue != null) 'totalCentavos': toCents(totalValue),
         'origem': updatedItem!.origem.name,
       }),
@@ -1249,14 +1249,34 @@ class ShoppingListController extends ChangeNotifier {
     _categories = newOrder;
 
     // Update sortOrder values to persist the order (sem-categoria at 0)
-    for (var i = 0; i < _categories.length; i++) {
-      _categories[i] = _categories[i].copyWith(sortOrder: i);
-    }
+    final reordered = _resequenceCategories();
 
     await _updateActiveListTimestamp();
     await _repository.saveCategories(_activeListId!, _categories);
     notifyListeners();
+
+    await _syncCategoryOrder(reordered);
   }
+
+  /// Numera as categorias pela posição atual e retorna as que mudaram.
+  List<models.Category> _resequenceCategories() {
+    final changed = <models.Category>[];
+    for (var i = 0; i < _categories.length; i++) {
+      if (_categories[i].sortOrder == i) continue;
+      _categories[i] = _categories[i].copyWith(sortOrder: i);
+      changed.add(_categories[i]);
+    }
+    return changed;
+  }
+
+  Future<void> _syncCategoryOrder(List<models.Category> changed) => _sync([
+    for (final category in changed)
+      if (category.id != semCategoriaId)
+        syncOperation(PendingOperationType.updateCategory, {
+          'categoryId': category.id,
+          'newOrdem': category.sortOrder,
+        }),
+  ]);
 
   /// Limpa todos os dados (para testes)
   Future<void> clearAll() async {

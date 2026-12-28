@@ -734,6 +734,7 @@ class MockSupabaseListService {
     String? descricao,
     String moeda = 'BRL',
     String origem = 'manual',
+    bool favorita = false,
   }) async {
     insertListCalled = true;
     lastUserId = userId;
@@ -832,6 +833,7 @@ class MockSupabaseListService {
     required String unidadeCompra,
     required int precoCentavos,
     required String unidadePreco,
+    required double fatorConversao,
     required int totalCentavos,
     required bool completo,
     required String origem,
@@ -865,10 +867,12 @@ class MockSupabaseListService {
     required String itemId,
     String? nome,
     String? categoryId,
+    bool clearCategory = false,
     double? quantidadeCompra,
     String? unidadeCompra,
     int? precoCentavos,
     String? unidadePreco,
+    double? fatorConversao,
     int? totalCentavos,
     bool? completo,
     DateTime? completoEm,

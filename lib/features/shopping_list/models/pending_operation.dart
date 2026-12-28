@@ -44,6 +44,7 @@ class PendingOperation {
     PendingOperationType.createItem =>
       (payload['id'] ?? payload['tempId']) as String?,
     PendingOperationType.renameList ||
+    PendingOperationType.updateList ||
     PendingOperationType.deleteList => payload['listId'] as String?,
     PendingOperationType.updateCategory ||
     PendingOperationType.deleteCategory => payload['categoryId'] as String?,
@@ -126,6 +127,7 @@ class PendingOperation {
 enum PendingOperationType {
   createList,
   renameList,
+  updateList,
   deleteList,
   createCategory,
   updateCategory,

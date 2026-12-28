@@ -286,6 +286,9 @@ class SyncService extends ChangeNotifier {
       case PendingOperationType.renameList:
         await _processRenameList(operation);
         break;
+      case PendingOperationType.updateList:
+        await _processUpdateList(operation);
+        break;
       case PendingOperationType.deleteList:
         await _processDeleteList(operation);
         break;
@@ -327,6 +330,7 @@ class SyncService extends ChangeNotifier {
       userId: payload['userId'] as String,
       name: payload['name'] as String,
       origem: payload['origem'] as String? ?? 'manual',
+      favorita: payload['favorita'] as bool? ?? false,
     );
     debugPrint('SyncService: Created list $id');
   }
@@ -339,6 +343,15 @@ class SyncService extends ChangeNotifier {
 
     await _supabaseService.updateListName(listId, newName);
     debugPrint('SyncService: Renamed list $listId to $newName');
+  }
+
+  /// Processes an updateList operation.
+  Future<void> _processUpdateList(PendingOperation operation) async {
+    final payload = operation.payload;
+    await _supabaseService.updateListFavorite(
+      payload['listId'] as String,
+      payload['favorita'] as bool,
+    );
   }
 
   /// Processes a deleteList operation.
@@ -479,6 +492,10 @@ class SyncService extends ChangeNotifier {
       unidadeCompra: unidadeCompra,
       precoCentavos: precoCentavos,
       unidadePreco: unidadePreco,
+      fatorConversao: ShoppingItem.conversionFactor(
+        unidadeCompra,
+        unidadePreco,
+      ),
       totalCentavos: totalCentavos,
       completo: completo,
       origem: origem,
@@ -520,10 +537,13 @@ class SyncService extends ChangeNotifier {
       itemId: itemId,
       nome: nome,
       categoryId: categoryId,
+      // Presente e nulo: o item foi movido para "Sem categoria"
+      clearCategory: payload.containsKey('categoryId') && categoryId == null,
       quantidadeCompra: quantidadeCompra,
       unidadeCompra: unidadeCompra,
       precoCentavos: precoCentavos,
       unidadePreco: unidadePreco,
+      fatorConversao: (payload['fatorConversao'] as num?)?.toDouble(),
       totalCentavos: totalCentavos,
       completo: completo,
       completoEm: completoEm,

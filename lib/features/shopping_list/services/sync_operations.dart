@@ -25,8 +25,8 @@ PendingOperation syncOperation(
 int toCents(double value) => (value * 100).round();
 
 /// Cor no formato `#RRGGBB`.
-String _corHex(Category category) =>
-    '#${(category.colorValue & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+String colorToHex(int colorValue) =>
+    '#${(colorValue & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
 /// Cria a lista no banco com o mesmo ID usado no aparelho.
 PendingOperation createListOperation(
@@ -38,6 +38,7 @@ PendingOperation createListOperation(
   'userId': userId,
   'name': list.name,
   'origem': origem,
+  'favorita': list.isFavorite,
 });
 
 /// Cria a categoria no banco com o mesmo ID usado no aparelho.
@@ -46,7 +47,7 @@ PendingOperation createCategoryOperation(Category category, String listId) =>
       'id': category.id,
       'listId': listId,
       'name': category.name,
-      'corHex': _corHex(category),
+      'corHex': colorToHex(category.colorValue),
       'ordem': category.sortOrder,
       'colapsada': category.isCollapsed,
     });

@@ -252,35 +252,31 @@ class ShoppingItem {
     );
   }
 
+  /// Fator que converte a unidade da compra para a unidade do preço.
+  ///
+  /// Ex.: comprar em g com preço por kg resulta em 0,001. Zero indica unidades
+  /// que não podem ser convertidas entre si.
+  static double conversionFactor(String quantityUnit, String priceUnit) {
+    if (quantityUnit == priceUnit) return 1.0;
+
+    const families = [
+      {'mg': 1.0, 'g': 1000.0, 'kg': 1000000.0},
+      {'ml': 1.0, 'L': 1000.0},
+    ];
+    for (final family in families) {
+      final from = family[quantityUnit];
+      final to = family[priceUnit];
+      if (from != null && to != null) return from / to;
+    }
+    return 0.0;
+  }
+
   static double calculateTotal(
     double qVal,
     String qUnit,
     double pVal,
     String pUnit,
-  ) {
-    if (qUnit == pUnit) {
-      return qVal * pVal;
-    }
-
-    // Mass Family: mg, g, kg
-    const massFactors = {'mg': 1.0, 'g': 1000.0, 'kg': 1000000.0};
-    if (massFactors.containsKey(qUnit) && massFactors.containsKey(pUnit)) {
-      final qInMg = qVal * massFactors[qUnit]!;
-      final pPerMg = pVal / massFactors[pUnit]!;
-      return qInMg * pPerMg;
-    }
-
-    // Volume Family: ml, L
-    const volumeFactors = {'ml': 1.0, 'L': 1000.0};
-    if (volumeFactors.containsKey(qUnit) && volumeFactors.containsKey(pUnit)) {
-      final qInMl = qVal * volumeFactors[qUnit]!;
-      final pPerMl = pVal / volumeFactors[pUnit]!;
-      return qInMl * pPerMl;
-    }
-
-    // Incompatible
-    return 0.0;
-  }
+  ) => qVal * conversionFactor(qUnit, pUnit) * pVal;
 
   /// Returns 0 for unchecked, and the quantity count for checked items with countable units.
   static int getCompletedCountContribution(ShoppingItem item) {

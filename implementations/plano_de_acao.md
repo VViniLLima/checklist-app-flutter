@@ -19,7 +19,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **2.1** | Banco protegido por usuário e versionado | Dados expostos | M | 🔶 |
 | **2.2** | IDs definitivos criados no aparelho | B2, B3, B4 | G | ✅ |
 | **2.3** | Fila que não perde alterações | B5 | G | ✅ |
-| **2.4** | Envio completo das alterações | B6, B12, B13 e dados só locais | M | ⬜ |
+| **2.4** | Envio completo das alterações | B6, B12, B13 e dados só locais | M | ✅ |
 | **2.5** | Finalização confiável | B7 | M | ⬜ |
 | **3.1** | Leitura das listas da nuvem | Outro aparelho vazio | G | ⬜ |
 | **3.2** | Combinação de alterações entre aparelhos | Conflitos | G | ⬜ |
@@ -132,6 +132,10 @@ O que o esquema mostrou:
 
 - **Fazer:** enviar a categoria nula ao mover para "Sem categoria". Permitir no banco a exclusão de categorias que já tiveram itens (B12). Enviar `fator_conversao` e definir o total para unidades incompatíveis (B13). Enviar favoritos e a reordenação automática de categorias. Padronizar a cor em um único formato: hoje o valor inicial tem 6 dígitos e o editado tem 8.
 - **Pronto quando:** cada ação da tela tem um teste que confere o que é enviado ao banco.
+- **Resultado (28/12/2026):** feito, com 102 testes passando. [Migração 005](../database/migrations/005_completar_sincronizacao.sql) aplicada e resultado conferido no aparelho.
+  - A migração também corrige os totais e as cores já gravados errado.
+  - Unidades incompatíveis usam `fator_conversao` zero, o que resulta em total zero, como no app.
+  - Favoritos, ordem e itens movidos para "Sem categoria" antes desta versão só são enviados na próxima alteração (ver 3.1).
 
 ### 2.5 Finalizar com segurança (B7)
 
@@ -142,6 +146,7 @@ O que o esquema mostrou:
 
 ### 3.1 Ler da nuvem
 
+- **Antes da primeira leitura:** enviar o estado completo das listas de cada conta. Versões anteriores deixaram diferenças na nuvem (favoritos, ordem, itens sem categoria, conteúdo perdido pelo B2 e B3), e ler antes disso apagaria no aparelho o que está certo.
 - **Fazer:** baixar listas, categorias, itens e histórico no login, na abertura e ao puxar a tela para atualizar. Continuar mostrando os dados locais enquanto carrega.
 - **Pronto quando:** entrar com a conta em uma instalação nova mostra as mesmas listas e o mesmo histórico.
 
@@ -216,4 +221,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-O 2.3 está concluído e conferido no aparelho. Seguir para o **2.4**, que tem uma migração de banco.
+O 2.4 está concluído e conferido no aparelho. Seguir para o **2.5**, que encerra a fase 2 e tem uma migração de banco.

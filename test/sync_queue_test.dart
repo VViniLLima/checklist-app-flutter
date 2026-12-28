@@ -5,6 +5,7 @@ import 'package:checklist_app/core/services/user_identity_service.dart';
 import 'package:checklist_app/features/shopping_list/data/shopping_repository.dart';
 import 'package:checklist_app/features/shopping_list/data/sync_queue_repository.dart';
 import 'package:checklist_app/features/shopping_list/models/pending_operation.dart';
+import 'package:checklist_app/features/shopping_list/models/shopping_item.dart';
 import 'package:checklist_app/features/shopping_list/services/sync_operations.dart';
 import 'package:checklist_app/features/shopping_list/state/shopping_list_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -284,5 +285,113 @@ void main() {
 
     expect(database.itemsOf(listId).single['removido'], true);
     expect(database.categories, isEmpty);
+  });
+
+  group('A nuvem reflete o aparelho', () {
+    test('Mover para "Sem categoria" limpa a categoria', () async {
+      final listId = await newList();
+      final category = await controller.addCategory('Frutas');
+      await controller.addItem('Banana', category.id);
+      await settle();
+      expect(database.itemsOf(listId).single['categoria_id'], category.id);
+
+      final id = controller.allItems.single.id;
+      await controller.moveItemToCategory(id, semCategoriaId);
+      await settle();
+      expect(database.itemsOf(listId).single['categoria_id'], isNull);
+
+      // Uma edição comum não mexe na categoria
+      await controller.moveItemToCategory(id, category.id);
+      await controller.editItem(id, name: 'Maçã');
+      await settle();
+      expect(database.itemsOf(listId).single['categoria_id'], category.id);
+    });
+
+    test('Total é igual ao do aparelho com unidades diferentes', () async {
+      final listId = await newList();
+      Future<void> add(String name, double q, String qUnit, String pUnit) =>
+          controller.addItem(
+            name,
+            null,
+            quantityValue: q,
+            quantityUnit: qUnit,
+            priceValue: 10,
+            priceUnit: pUnit,
+            totalValue: ShoppingItem.calculateTotal(q, qUnit, 10, pUnit),
+          );
+      await add('Queijo', 500, 'g', 'kg');
+      await add('Suco', 2, 'L', 'ml');
+      await add('Leite', 3, 'caixa', 'caixa');
+      await add('Ovos', 1, 'caixa', 'kg');
+      await settle();
+
+      Map<Object?, Object?> cloud() => {
+        for (final i in database.itemsOf(listId)) i['nome']: i['total'],
+      };
+      Map<Object?, Object?> local() => {
+        for (final i in controller.allItems) i.name: toCents(i.totalValue),
+      };
+      expect(cloud(), {
+        'Queijo': 500,
+        'Suco': 2000000,
+        'Leite': 3000,
+        'Ovos': 0,
+      });
+      expect(cloud(), local());
+
+      final cheese = controller.allItems.firstWhere((i) => i.name == 'Queijo');
+      await controller.editItem(
+        cheese.id,
+        quantityValue: 2,
+        quantityUnit: 'kg',
+        totalValue: 20,
+      );
+      await settle();
+      expect(cloud()['Queijo'], 2000);
+      expect(cloud(), local());
+    });
+
+    test('Favorito é enviado ao marcar e desmarcar', () async {
+      final listId = await newList();
+      await controller.toggleFavorite(listId);
+      await settle();
+      expect(database.lists[listId]?['favorita'], true);
+
+      await controller.toggleFavorite(listId);
+      await settle();
+      expect(database.lists[listId]?['favorita'], false);
+    });
+
+    test('Ordem é enviada quando uma categoria é concluída', () async {
+      await newList();
+      final first = await controller.addCategory('Frutas');
+      await controller.addCategory('Limpeza');
+      await controller.addItem('Banana', first.id);
+      await controller.toggleItemCheck(controller.allItems.single.id);
+      await settle();
+
+      expect(controller.categories.map((c) => c.name), ['Limpeza', 'Frutas']);
+      for (final category in controller.categories) {
+        expect(database.categories[category.id]?['ordem'], category.sortOrder);
+      }
+
+      await controller.addCategory('Bebidas');
+      await controller.reorderCategories(2, 0);
+      await settle();
+      for (final category in controller.categories) {
+        expect(database.categories[category.id]?['ordem'], category.sortOrder);
+      }
+    });
+
+    test('Cor é gravada sempre como #RRGGBB', () async {
+      await newList();
+      final category = await controller.addCategory('Frutas');
+      await settle();
+      expect(database.categories[category.id]?['cor_hex'], '#E3F2FD');
+
+      await controller.editCategoryColor(category.id, 0xFF0E1A2B);
+      await settle();
+      expect(database.categories[category.id]?['cor_hex'], '#0E1A2B');
+    });
   });
 }
