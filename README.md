@@ -73,7 +73,7 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 |---|---|---|
 | **Importação do plano alimentar** | Seleção e envio do PDF, escolha das refeições, remoção de itens repetidos e criação da lista com categorias | O serviço de extração não está neste repositório e o endereço é um IP de rede local fixo no código. As quantidades do plano são ignoradas (todo item entra como 1 und), e os itens não são marcados com origem `llm` |
 | **Formatos de arquivo** | PDF | A tela inicial anuncia DOC, DOCX e Excel, que não são aceitos |
-| **Sincronização** | Envio de listas, categorias e itens ao Supabase, com fila para falhas | Não há leitura da nuvem: em outro aparelho, as listas não aparecem. Favoritos, duplicação e a reordenação automática de categorias ficam só no aparelho |
+| **Sincronização** | Envio de listas, categorias e itens ao Supabase, com fila para falhas | Não há leitura da nuvem: em outro aparelho, as listas não aparecem. Favoritos e a reordenação automática de categorias ficam só no aparelho |
 | **Status da sincronização** | `SyncService` expõe estado, pendências e último erro | Nenhuma tela mostra essas informações |
 | **Finalização na nuvem** | Atualiza a lista e grava em `historico_de_listas` | Não é atômica, não entra na fila offline e grava os snapshots de itens e lista vazios |
 | **Login** | E-mail/senha e Google (na tela de entrada) | "Esqueceu a senha?", Apple e o botão Google do cadastro mostram "Coming soon" |
@@ -82,18 +82,17 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 
 ## Problemas conhecidos
 
-A causa de B2 a B4 foi reproduzida com testes temporários, sem acesso ao Supabase real. Os demais, e os efeitos na nuvem, foram identificados por leitura do código.
+Identificados por leitura do código e do esquema do banco. A numeração segue o [plano de ação](implementations/plano_de_acao.md); os já corrigidos saíram da lista.
 
 | ID | Problema | Impacto |
 |---|---|---|
-| **B2** | Ao sincronizar uma lista criada offline, o ID muda, mas categorias e itens continuam salvos sob o ID antigo | O conteúdo pode sumir ao recarregar a lista |
-| **B3** | Categorias e itens enfileirados com o ID temporário da lista são ignorados e removidos da fila como se tivessem sido enviados | O conteúdo não chega à nuvem, sem aviso |
-| **B4** | A lista duplicada reutiliza os IDs dos itens e categorias da original e não é criada no Supabase | Com login, editar a cópia pode alterar a original na nuvem |
 | **B5** | Após falhas repetidas, a operação é removida da fila. O `SyncService` registra o erro, mas nenhuma tela o mostra | Perda silenciosa de alterações pendentes |
-| **B6** | Atualizações com valor nulo não são enviadas | Desmarcar um item não limpa `completo_em`, e mover para "Sem categoria" não atualiza a nuvem |
+| **B6** | Atualizações com valor nulo não são enviadas | Mover um item para "Sem categoria" não atualiza a nuvem |
 | **B7** | A finalização é salva localmente mesmo quando o envio à nuvem falha | O app mostra erro, mas a lista já está no histórico local |
 | **B8** | A permissão `INTERNET` só está declarada nos manifestos Android de debug e profile | Verificar o manifesto final antes de publicar: sem ela, o app não acessa a rede em release |
 | **B9** | O `.env` é empacotado como asset do app | Qualquer chave nele pode ser extraída do instalador. Só valores públicos devem ficar ali |
+| **B12** | O banco não exclui categorias que tenham itens | Excluir uma categoria com itens falha na nuvem |
+| **B13** | O app não envia `fator_conversao`, usado pelo banco no cálculo do total | Total errado na nuvem quando a unidade da compra difere da unidade do preço |
 
 ## Funcionalidades a implementar
 
@@ -138,7 +137,7 @@ O foco atual é a sincronização com o Supabase e a facilidade de uso. O passo 
 | Etapa | Foco | Itens |
 |---|---|---|
 | **1. Estabilizar** | Correções locais e testes | B1, B10 e B11 (corrigidos) |
-| **2. Enviar com segurança** | Esquema do banco, IDs, fila e finalização | B2 a B7 |
+| **2. Enviar com segurança** | Esquema do banco, IDs, fila e finalização | B5 a B7, B12, B13 (B2 a B4 corrigidos) |
 | **3. Ler da nuvem** | Listas em qualquer aparelho, conflitos e status | Sincronização parcial |
 | **4. Facilitar o uso** | Acesso à conta, ações do item, adição rápida e ordenação | B8, F1 a F3, login e configurações parciais |
 | **Depois** | Importação com IA, inventário, compartilhamento, publicação e monetização | B9, F4 a F17 |
@@ -191,7 +190,7 @@ Visitantes usam somente o armazenamento local.
 | `itens_da_lista` | Itens, com exclusão lógica em `removido_em` |
 | `historico_de_listas` | Compras finalizadas |
 
-O repositório não contém o script de criação dessas tabelas nem as políticas de acesso (RLS).
+O esquema dessas tabelas e as políticas de acesso (RLS) estão em `database/migrations/`. A migração 001 foi substituída pela 002 e não deve ser aplicada.
 
 ### Contrato do serviço de extração
 
@@ -251,7 +250,7 @@ flutter test
 flutter analyze
 ```
 
-Situação em 28/12/2026: **os 72 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 28/12/2026: **os 83 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 

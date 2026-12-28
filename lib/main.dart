@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'features/shopping_list/data/local_id_migration.dart';
 import 'features/shopping_list/data/shopping_repository.dart';
 import 'features/shopping_list/data/sync_queue_repository.dart';
 import 'app_providers.dart';
@@ -30,6 +31,8 @@ void main() async {
   final repository = await ShoppingRepository.create();
   // Inicializa o repositório de sincronização
   final syncQueueRepository = await SyncQueueRepository.create();
+  // Converte IDs de versões anteriores antes de carregar as listas
+  await LocalIdMigration(repository, syncQueueRepository).run();
   // O ID do visitante precisa existir antes de as listas serem carregadas
   final userIdentityService = UserIdentityService();
   await userIdentityService.initialize();

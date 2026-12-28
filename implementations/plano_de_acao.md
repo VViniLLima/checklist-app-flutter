@@ -1,6 +1,6 @@
 # Plano de ação: sincronização e facilidade de uso
 
-Criado em 28/12/2026. Os códigos B1 a B11 e F1 a F3 são os mesmos do [README](../README.md).
+Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](../README.md).
 
 **Objetivo:** o usuário nunca perde dados, encontra suas listas em qualquer aparelho e usa o app sem esbarrar em botões que não funcionam.
 
@@ -16,10 +16,10 @@ Criado em 28/12/2026. Os códigos B1 a B11 e F1 a F3 são os mesmos do [README](
 | **1.2** | Suíte de testes confiável | 27 falhas | P | ✅ |
 | **1.3** | Inicialização sem listas repetidas | B10 | M | ✅ |
 | **1.4** | Recarga só na troca de usuário | B11 | P | ✅ |
-| **2.1** | Esquema do banco conhecido e versionado | Esquema ausente | M | ⬜ |
-| **2.2** | IDs definitivos criados no aparelho | B2, B3, B4 | G | ⬜ |
+| **2.1** | Banco protegido por usuário e versionado | Dados expostos | M | 🔶 |
+| **2.2** | IDs definitivos criados no aparelho | B2, B3, B4 | G | ✅ |
 | **2.3** | Fila que não perde alterações | B5 | G | ⬜ |
-| **2.4** | Envio completo das alterações | B6 e dados só locais | M | ⬜ |
+| **2.4** | Envio completo das alterações | B6, B12, B13 e dados só locais | M | ⬜ |
 | **2.5** | Finalização confiável | B7 | M | ⬜ |
 | **3.1** | Leitura das listas da nuvem | Outro aparelho vazio | G | ⬜ |
 | **3.2** | Combinação de alterações entre aparelhos | Conflitos | G | ⬜ |
@@ -74,17 +74,28 @@ Não depende do Supabase nem de decisões externas.
 
 ## Fase 2: envio confiável para o Supabase
 
-### 2.1 Conhecer e versionar o banco
+### 2.1 Conhecer, proteger e versionar o banco
 
-- **Fazer:** exportar o esquema atual das quatro tabelas para `database/migrations/`, com chaves, colunas obrigatórias, exclusões em cascata e políticas RLS.
-- **Verificar:**
-  - RLS ativa em todas as tabelas, permitindo a cada usuário apenas os próprios dados;
-  - se o `id` aceita um valor enviado pelo app;
-  - se `categoria_id` aceita nulo (resolvido pela migração 002, já aplicada);
-  - quais tabelas têm `atualizado_em`;
-  - se a migração 001 já foi aplicada (o erro de 28/12/2026 indica que o gatilho não existe).
-- **Depende de você:** rodar [exportar_esquema.sql](../database/queries/exportar_esquema.sql) no SQL Editor do Supabase e enviar o resultado. A consulta só lê a estrutura, sem dados nem chaves.
-- **Pronto quando:** é possível recriar o banco do zero em um projeto de teste e um usuário não consegue ler os dados de outro.
+- **Tabelas do app:** protegidas pela migração 003, aplicada em 28/12/2026. Um usuário não vê os dados de outro.
+- **Demais tabelas:** as outras 18, inclusive `usuarios` e `pagamentos`, também estavam abertas. Protegidas pela [migração 004](../database/migrations/004_proteger_demais_tabelas.sql), aplicada em 28/12/2026. A [verificação](../database/queries/verificar_acesso.sql) mostrou as 22 tabelas protegidas.
+- **Falta conferir no app:** cadastro, login e uma compra completa com as regras novas.
+- **Versionado:** as quatro tabelas estão em [000_esquema_base.sql](../database/migrations/000_esquema_base.sql). Faltam `usuarios`, `planos_alimentares` e `listas_geradas_por_llm`, das quais elas dependem.
+
+O que o esquema mostrou:
+
+| Descoberta | Efeito | Passo |
+|---|---|---|
+| O `id` aceita valor enviado pelo app | O 2.2 pode ser feito sem mudar o banco | 2.2 |
+| Item e categoria precisam ser da mesma lista | A fila deve enviar lista, categoria e item nessa ordem | 2.3 |
+| **B12:** o banco não exclui categoria que tenha itens, mesmo os já removidos | Excluir uma categoria com itens falha na nuvem | 2.4 |
+| **B13:** o banco recalcula o total com `fator_conversao`, que o app não envia | 500 g a R$ 10/kg vira R$ 5.000 na nuvem | 2.4 |
+| O banco limpa `completo_em` ao desmarcar | Essa parte do B6 já está resolvida | 2.4 |
+| Não há coluna para favoritos | É preciso criá-la | 2.4 |
+| O app grava `finalizada_em`, mas não muda `status` para `finalizada` | A proteção de listas finalizadas não funciona | 2.5 |
+| O histórico aceita um registro por lista e é imutável | Repetir a finalização não duplica | 2.5 |
+| `atualizado_em` é definido pelo servidor | "Mais recente" será a última que chegou, não a última editada | 3.2 |
+
+- **Pronto quando:** a verificação passa, o app funciona com login e as demais tabelas expostas estão protegidas.
 
 ### 2.2 Criar IDs definitivos no aparelho (B2, B3, B4)
 
@@ -93,26 +104,33 @@ Não depende do Supabase nem de decisões externas.
 - **Dados existentes:** migrar IDs antigos (`list-...`) junto com categorias, itens e operações pendentes, guardando antes uma cópia local. Separar também o conteúdo de `list-1` quando visitante e conta tiverem uma lista com esse mesmo ID, pois hoje os dois compartilham os itens.
 - **Onde:** `shopping_list_controller.dart`, `supabase_list_service.dart`, `sync_service.dart`, `shopping_repository.dart`.
 - **Pronto quando:** uma lista criada offline, com categorias e itens, chega completa ao banco, e editar uma cópia não altera a original.
+- **Resultado (28/12/2026):** feito, com 83 testes passando. Conferido no aparelho com o Supabase real.
+  - Ao abrir a versão nova, os IDs antigos são convertidos uma única vez, com cópia dos dados originais em `backup_before_id_migration`. Remover essa cópia quando a versão estiver estável.
+  - Listas da conta que nunca chegaram ao banco são enviadas completas. As finalizadas ficam para o 2.5.
+  - A fila não perde mais operações gravadas ao mesmo tempo, e repetir uma criação não duplica registros.
+  - **Ajuste após o teste:** pendências de outra conta usada no aparelho eram recusadas pela RLS (erro 42501) e travavam a fila. Agora cada operação guarda a conta e espera o login dela.
+  - Usuários autenticados não recebem mais a "Lista de compras 1", que seria enviada à conta a cada instalação.
+  - Conteúdo que já tinha se perdido pelo B2 ou B3 em listas com ID definitivo não é recuperado. Comparar com a nuvem no 3.1.
 
 ### 2.3 Refazer a fila de envio (B5)
 
 - **Fazer:**
-  - registrar toda alteração na fila antes de enviar, para preservar a ordem;
+  - registrar toda alteração na fila antes de enviar, para preservar a ordem. Hoje, editar um item cuja criação ainda está na fila não altera nada na nuvem e não gera erro;
   - separar falha temporária (rede), que tenta de novo com intervalo crescente, de falha definitiva, que fica guardada e visível;
-  - tornar os envios repetíveis sem duplicar registros;
-  - guardar o dono de cada operação, para não enviá-la com outra conta;
-  - processar a fila também ao abrir e ao retomar o app.
+  - conferir que os envios continuam repetíveis sem duplicar registros (feito para criações no 2.2);
+  - ~~guardar o dono de cada operação, para não enviá-la com outra conta~~ (antecipado no 2.2);
+  - processar a fila também ao retomar o app (ao abrir e ao entrar na conta, já feito).
 - **Onde:** `sync_service.dart`, `sync_queue_repository.dart`, `pending_operation.dart`.
 - **Pronto quando:** testes cobrem queda de rede no meio do envio, app fechado com pendências, repetição e troca de conta, sem perda nem duplicação.
 
 ### 2.4 Enviar todas as alterações (B6)
 
-- **Fazer:** permitir limpar campos (`completo_em` ao desmarcar, categoria ao mover para "Sem categoria"). Enviar favoritos e a reordenação automática de categorias. Padronizar a cor em um único formato: hoje o valor inicial tem 6 dígitos e o editado tem 8.
+- **Fazer:** enviar a categoria nula ao mover para "Sem categoria". Remover os itens na nuvem ao excluir a categoria e permitir essa exclusão no banco (B12). Enviar `fator_conversao` e definir o total para unidades incompatíveis (B13). Enviar favoritos e a reordenação automática de categorias. Padronizar a cor em um único formato: hoje o valor inicial tem 6 dígitos e o editado tem 8.
 - **Pronto quando:** cada ação da tela tem um teste que confere o que é enviado ao banco.
 
 ### 2.5 Finalizar com segurança (B7)
 
-- **Fazer:** criar uma função no banco que atualize a lista e grave o histórico numa única transação, sem duplicar em caso de repetição. Preencher os snapshots, hoje vazios. Incluir a finalização na fila.
+- **Fazer:** criar uma função no banco que atualize a lista (incluindo `status`) e grave o histórico numa única transação, sem duplicar em caso de repetição. Preencher os snapshots, hoje vazios. Incluir a finalização na fila.
 - **Pronto quando:** finalizar offline funciona e, ao reconectar, gera exatamente um registro no histórico, com os itens.
 
 ## Fase 3: suas listas em qualquer aparelho
@@ -193,4 +211,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-A fase 1 está concluída e conferida no aparelho em 28/12/2026, com a [migração 002](../database/migrations/002_permitir_item_sem_categoria.sql) aplicada no Supabase. Seguir para o **2.1**, que depende do resultado de [exportar_esquema.sql](../database/queries/exportar_esquema.sql).
+O 2.2 está concluído e conferido no aparelho. Seguir para o **2.3**: fila que não perde alterações.

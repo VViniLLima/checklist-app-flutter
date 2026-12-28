@@ -7,12 +7,17 @@ class PendingOperation {
   final DateTime timestamp;
   final int retryCount;
 
+  /// Conta que fez a alteração. A operação só pode ser enviada por ela.
+  /// Nulo quando não foi possível identificar (versões anteriores).
+  final String? ownerId;
+
   const PendingOperation({
     required this.id,
     required this.type,
     required this.payload,
     required this.timestamp,
     this.retryCount = 0,
+    this.ownerId,
   });
 
   PendingOperation copyWith({
@@ -21,6 +26,7 @@ class PendingOperation {
     Map<String, dynamic>? payload,
     DateTime? timestamp,
     int? retryCount,
+    String? ownerId,
   }) {
     return PendingOperation(
       id: id ?? this.id,
@@ -28,6 +34,7 @@ class PendingOperation {
       payload: payload ?? this.payload,
       timestamp: timestamp ?? this.timestamp,
       retryCount: retryCount ?? this.retryCount,
+      ownerId: ownerId ?? this.ownerId,
     );
   }
 
@@ -38,6 +45,7 @@ class PendingOperation {
       'payload': payload,
       'timestamp': timestamp.toIso8601String(),
       'retryCount': retryCount,
+      'ownerId': ownerId,
     };
   }
 
@@ -50,6 +58,7 @@ class PendingOperation {
       payload: json['payload'] as Map<String, dynamic>,
       timestamp: DateTime.parse(json['timestamp'] as String),
       retryCount: json['retryCount'] as int? ?? 0,
+      ownerId: json['ownerId'] as String?,
     );
   }
 

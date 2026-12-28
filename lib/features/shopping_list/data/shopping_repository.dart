@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
@@ -49,6 +50,14 @@ class ShoppingRepository {
     final jsonList = allLists.map((l) => l.toJson()).toList();
     final jsonString = jsonEncode(jsonList);
     await _prefs.setString(_listsKey, jsonString);
+  }
+
+  /// Substitui as listas de todos os owners (usado apenas para migração)
+  Future<void> replaceAllShoppingLists(List<ShoppingList> lists) async {
+    await _prefs.setString(
+      _listsKey,
+      jsonEncode(lists.map((l) => l.toJson()).toList()),
+    );
   }
 
   /// Carrega lista de listas de compras filtrada por owner
@@ -198,7 +207,7 @@ class ShoppingRepository {
 
     // Cria a primeira lista
     final firstList = ShoppingList(
-      id: 'list-${DateTime.now().millisecondsSinceEpoch}',
+      id: const Uuid().v4(),
       name: 'Lista de compras 1',
       ownerId: ownerId,
       createdAt: DateTime.now(),

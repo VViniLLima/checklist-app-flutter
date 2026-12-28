@@ -16,9 +16,6 @@ class _FakeSupabaseListService implements SupabaseListService {
       insertedCategoryIds.add(
         invocation.namedArguments[#categoryId] as String?,
       );
-      return Future<Map<String, dynamic>>.value({
-        'id': 'db-${insertedCategoryIds.length}',
-      });
     }
     return Future<void>.value();
   }
@@ -268,7 +265,7 @@ void main() {
       expect(controller.allItems.any((i) => i.id == item.id), false);
 
       await controller.restoreItem(item);
-      expect(controller.allItems.any((i) => i.id == item.id), true);
+      expect(controller.allItems.single.name, item.name);
     });
   });
 

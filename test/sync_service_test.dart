@@ -1,10 +1,10 @@
-import 'dart:async';
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:checklist_app/features/shopping_list/models/pending_operation.dart';
 import 'package:checklist_app/features/shopping_list/data/sync_queue_repository.dart';
 import 'package:checklist_app/core/services/sync_service.dart';
+
+import 'helpers/fakes.dart';
 
 void main() {
   late SyncQueueRepository queueRepo;
@@ -32,6 +32,7 @@ void main() {
       connectivity: connectivity,
     );
     await syncService.initialize();
+    syncService.setCurrentUser('user-123');
   });
 
   tearDown(() {
@@ -47,7 +48,7 @@ void main() {
         payload: {
           'userId': 'user-123',
           'name': 'Test List',
-          'tempId': 'temp-1',
+          'id': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
         },
         timestamp: DateTime.now(),
       );
@@ -58,7 +59,7 @@ void main() {
       expect(queue.length, 1);
       expect(queue.first.id, 'op-1');
       expect(syncService.pendingCount, 1);
-      expect(mockSupabaseService.insertManualListCalled, false);
+      expect(mockSupabaseService.insertListCalled, false);
     });
 
     test('Deve processar fila quando a conexão volta', () async {
@@ -159,7 +160,7 @@ void main() {
         payload: {
           'userId': 'user-123',
           'name': 'Test List',
-          'tempId': 'temp-1',
+          'id': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
         },
         timestamp: DateTime.now(),
       );
@@ -175,7 +176,7 @@ void main() {
       expect(syncService.pendingCount, 0);
 
       // Verify Supabase was called
-      expect(mockSupabaseService.insertManualListCalled, true);
+      expect(mockSupabaseService.insertListCalled, true);
       expect(mockSupabaseService.lastUserId, 'user-123');
       expect(mockSupabaseService.lastListName, 'Test List');
     });
@@ -285,6 +286,7 @@ void main() {
           type: PendingOperationType.createCategory,
           payload: {
             'listId': '550e8400-e29b-41d4-a716-446655440000',
+            'id': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
             'name': 'Hortifruti',
             'corHex': '#E3F2FD',
             'ordem': 1,
@@ -316,38 +318,27 @@ void main() {
         expect(mockSupabaseService.lastInsertedCategoryRow?['ordem'], 1);
       });
 
-      test('Deve emitir onCreateCategorySynced com tempId e dbId', () async {
-        // Capture events from the stream
-        final events = <Map<String, String>>[];
-        final sub = syncService.onCreateCategorySynced.listen(events.add);
-
-        // Enqueue a createCategory operation with a valid UUID listId and tempId
-        final operation = PendingOperation(
-          id: 'op-cat-id-swap',
-          type: PendingOperationType.createCategory,
-          payload: {
-            'listId': '550e8400-e29b-41d4-a716-446655440000',
-            'name': 'Laticínios',
-            'corHex': '#E3F2FD',
-            'ordem': 2,
-            'tempId': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
-          },
-          timestamp: DateTime.now(),
+      test('Deve criar categoria com o ID local de versões antigas', () async {
+        await syncService.enqueue(
+          PendingOperation(
+            id: 'op-cat-legacy',
+            type: PendingOperationType.createCategory,
+            payload: {
+              'listId': '550e8400-e29b-41d4-a716-446655440000',
+              'name': 'Laticínios',
+              'corHex': '#E3F2FD',
+              'ordem': 2,
+              'tempId': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+            },
+            timestamp: DateTime.now(),
+          ),
         );
-
-        await syncService.enqueue(operation);
         await processQueueOnline();
 
-        // Give the stream a tick to deliver
-        await Future.delayed(Duration.zero);
-
-        // Verify the stream emitted the ID swap event
-        expect(events.length, 1);
-        expect(events.first['tempId'], 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
-        expect(events.first['dbId'], isNotNull);
-        expect(events.first['dbId'], isNotEmpty);
-
-        await sub.cancel();
+        expect(
+          mockSupabaseService.lastInsertedCategoryRow?['id'],
+          'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        );
       });
 
       test('Deve processar updateCategory operation (nome)', () async {
@@ -355,7 +346,10 @@ void main() {
         final operation = PendingOperation(
           id: 'op-cat-2',
           type: PendingOperationType.updateCategory,
-          payload: {'categoryId': '550e8400-e29b-41d4-a716-446655440010', 'newName': 'Novo nome'},
+          payload: {
+            'categoryId': '550e8400-e29b-41d4-a716-446655440010',
+            'newName': 'Novo nome',
+          },
           timestamp: DateTime.now(),
         );
 
@@ -370,7 +364,10 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.updateCategoryNameCalled, true);
-        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440010');
+        expect(
+          mockSupabaseService.lastCategoryId,
+          '550e8400-e29b-41d4-a716-446655440010',
+        );
         expect(mockSupabaseService.lastCategoryName, 'Novo nome');
       });
 
@@ -379,7 +376,10 @@ void main() {
         final operation = PendingOperation(
           id: 'op-cat-3',
           type: PendingOperationType.updateCategory,
-          payload: {'categoryId': '550e8400-e29b-41d4-a716-446655440011', 'newCorHex': '#FFCCBC'},
+          payload: {
+            'categoryId': '550e8400-e29b-41d4-a716-446655440011',
+            'newCorHex': '#FFCCBC',
+          },
           timestamp: DateTime.now(),
         );
 
@@ -394,7 +394,10 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.updateCategoryColorCalled, true);
-        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440011');
+        expect(
+          mockSupabaseService.lastCategoryId,
+          '550e8400-e29b-41d4-a716-446655440011',
+        );
         expect(mockSupabaseService.lastCategoryCorHex, '#FFCCBC');
       });
 
@@ -403,7 +406,10 @@ void main() {
         final operation = PendingOperation(
           id: 'op-cat-4',
           type: PendingOperationType.updateCategory,
-          payload: {'categoryId': '550e8400-e29b-41d4-a716-446655440012', 'newColapsada': true},
+          payload: {
+            'categoryId': '550e8400-e29b-41d4-a716-446655440012',
+            'newColapsada': true,
+          },
           timestamp: DateTime.now(),
         );
 
@@ -418,7 +424,10 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.updateCategoryCollapsedCalled, true);
-        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440012');
+        expect(
+          mockSupabaseService.lastCategoryId,
+          '550e8400-e29b-41d4-a716-446655440012',
+        );
         expect(mockSupabaseService.lastCategoryColapsada, true);
       });
 
@@ -427,7 +436,10 @@ void main() {
         final operation = PendingOperation(
           id: 'op-cat-5',
           type: PendingOperationType.updateCategory,
-          payload: {'categoryId': '550e8400-e29b-41d4-a716-446655440013', 'newOrdem': 3},
+          payload: {
+            'categoryId': '550e8400-e29b-41d4-a716-446655440013',
+            'newOrdem': 3,
+          },
           timestamp: DateTime.now(),
         );
 
@@ -442,7 +454,10 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.updateCategoryOrderCalled, true);
-        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440013');
+        expect(
+          mockSupabaseService.lastCategoryId,
+          '550e8400-e29b-41d4-a716-446655440013',
+        );
         expect(mockSupabaseService.lastCategoryOrdem, 3);
       });
 
@@ -466,7 +481,10 @@ void main() {
 
         // Verify Supabase was called
         expect(mockSupabaseService.deleteCategoryCalled, true);
-        expect(mockSupabaseService.lastCategoryId, '550e8400-e29b-41d4-a716-446655440014');
+        expect(
+          mockSupabaseService.lastCategoryId,
+          '550e8400-e29b-41d4-a716-446655440014',
+        );
       });
 
       test('Deve pular createCategory com listId inválido', () async {
@@ -552,6 +570,10 @@ void main() {
         expect(syncService.pendingCount, 0);
 
         expect(mockSupabaseService.insertItemCalled, true);
+        expect(
+          mockSupabaseService.lastInsertedItemRow?['id'],
+          'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        );
         expect(mockSupabaseService.lastInsertedItemRow?['nome'], 'Leite');
         expect(
           mockSupabaseService.lastInsertedItemRow?['preco_base_centavos'],
@@ -561,42 +583,6 @@ void main() {
           mockSupabaseService.lastInsertedItemRow?['valor_total_centavos'],
           900,
         );
-      });
-
-      test('Deve emitir onCreateItemSynced com tempId e dbId', () async {
-        final events = <Map<String, String>>[];
-        final sub = syncService.onCreateItemSynced.listen(events.add);
-
-        final operation = PendingOperation(
-          id: 'op-item-id-swap',
-          type: PendingOperationType.createItem,
-          payload: {
-            'listId': '550e8400-e29b-41d4-a716-446655440000',
-            'tempId': 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
-            'categoryId': null,
-            'nome': 'Arroz',
-            'quantidadeCompra': 1.0,
-            'unidadeCompra': 'kg',
-            'precoCentavos': 599,
-            'unidadePreco': 'kg',
-            'totalCentavos': 599,
-            'completo': false,
-            'origem': 'manual',
-            'ordem': 1,
-          },
-          timestamp: DateTime.now(),
-        );
-
-        await syncService.enqueue(operation);
-        await processQueueOnline();
-        await Future.delayed(Duration.zero);
-
-        expect(events.length, 1);
-        expect(events.first['tempId'], 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
-        expect(events.first['dbId'], isNotNull);
-        expect(events.first['dbId'], isNotEmpty);
-
-        await sub.cancel();
       });
 
       test('Deve processar updateItem operation', () async {
@@ -716,35 +702,12 @@ void main() {
   });
 }
 
-/// Conectividade controlada pelo teste. Começa offline.
-class FakeConnectivity implements Connectivity {
-  final _changes = StreamController<List<ConnectivityResult>>.broadcast();
-  bool online = false;
-
-  List<ConnectivityResult> get _result => [
-    online ? ConnectivityResult.wifi : ConnectivityResult.none,
-  ];
-
-  void reconnect() {
-    online = true;
-    _changes.add(_result);
-  }
-
-  void close() => _changes.close();
-
-  @override
-  Future<List<ConnectivityResult>> checkConnectivity() async => _result;
-
-  @override
-  Stream<List<ConnectivityResult>> get onConnectivityChanged => _changes.stream;
-}
-
 /// Mock implementation of SupabaseListService for testing
 class MockSupabaseListService {
   bool shouldThrow = false;
   bool updateListNameCalled = false;
   bool deleteListCalled = false;
-  bool insertManualListCalled = false;
+  bool insertListCalled = false;
   bool insertCategoryCalled = false;
   bool updateCategoryNameCalled = false;
   bool updateCategoryColorCalled = false;
@@ -788,33 +751,34 @@ class MockSupabaseListService {
     }
   }
 
-  Future<Map<String, dynamic>> insertManualList({
+  Future<void> insertList({
+    required String id,
     required String userId,
     required String name,
     String? descricao,
     String moeda = 'BRL',
+    String origem = 'manual',
   }) async {
-    insertManualListCalled = true;
+    insertListCalled = true;
     lastUserId = userId;
     lastListName = name;
     if (shouldThrow) {
       throw Exception('network error');
     }
-    // Return a mock row with a generated ID
     final row = {
-      'id': 'db-generated-${DateTime.now().millisecondsSinceEpoch}',
+      'id': id,
       'usuario_id': userId,
       'nome': name,
       'descricao': descricao,
       'moeda': moeda,
-      'origem': 'manual',
+      'origem': origem,
       'status': 'ativa',
     };
     lastInsertedRow = row;
-    return row;
   }
 
-  Future<Map<String, dynamic>> insertCategory({
+  Future<void> insertCategory({
+    required String id,
     required String listId,
     required String name,
     required String corHex,
@@ -825,9 +789,8 @@ class MockSupabaseListService {
     if (shouldThrow) {
       throw Exception('network error');
     }
-    // Return a mock row with a generated ID
     final row = {
-      'id': 'cat-generated-${DateTime.now().millisecondsSinceEpoch}',
+      'id': id,
       'lista_id': listId,
       'nome': name,
       'cor_hex': corHex,
@@ -835,7 +798,6 @@ class MockSupabaseListService {
       'colapsada': colapsada,
     };
     lastInsertedCategoryRow = row;
-    return row;
   }
 
   Future<void> updateCategoryName(String categoryId, String newName) async {
@@ -885,7 +847,8 @@ class MockSupabaseListService {
     }
   }
 
-  Future<Map<String, dynamic>> insertItem({
+  Future<void> insertItem({
+    required String id,
     required String listId,
     required String? categoryId,
     required String nome,
@@ -906,7 +869,7 @@ class MockSupabaseListService {
       throw Exception('network error');
     }
     final row = {
-      'id': 'item-generated-${DateTime.now().millisecondsSinceEpoch}',
+      'id': id,
       'lista_id': listId,
       'categoria_id': categoryId,
       'nome': nome,
@@ -920,7 +883,6 @@ class MockSupabaseListService {
       'ordem': ordem,
     };
     lastInsertedItemRow = row;
-    return row;
   }
 
   Future<void> updateItem({

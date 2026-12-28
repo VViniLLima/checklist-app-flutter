@@ -12,33 +12,38 @@ class SupabaseListService {
   SupabaseListService({SupabaseClient? client})
     : _client = client ?? Supabase.instance.client;
 
-  /// Inserts a manually created list into `public.listas_do_usuario`.
+  // Os IDs são criados no aparelho. As inserções ignoram um ID já existente,
+  // para que repetir um envio não duplique nem sobrescreva registros.
+
+  /// Inserts a list into `public.listas_do_usuario`.
   ///
-  /// Returns the full inserted row, including the DB-generated [id].
   /// Throws a [PostgrestException] or [Exception] on failure.
-  Future<Map<String, dynamic>> insertManualList({
+  Future<void> insertList({
+    required String id,
     required String userId,
     required String name,
     String? descricao,
     String moeda = 'BRL',
+    String origem = 'manual',
   }) async {
-    final response = await _client
+    await _client
         .from('listas_do_usuario')
-        .insert({
-          'usuario_id': userId,
-          'plano_alimentar_id': null,
-          'llm_geracao_id': null,
-          'nome': name,
-          'descricao': descricao,
-          'origem': 'manual',
-          'status': 'ativa',
-          'moeda': moeda,
-          'finalizada_em': null,
-        })
-        .select()
-        .single();
-
-    return response;
+        .upsert(
+          {
+            'id': id,
+            'usuario_id': userId,
+            'plano_alimentar_id': null,
+            'llm_geracao_id': null,
+            'nome': name,
+            'descricao': descricao,
+            'origem': origem,
+            'status': 'ativa',
+            'moeda': moeda,
+            'finalizada_em': null,
+          },
+          onConflict: 'id',
+          ignoreDuplicates: true,
+        );
   }
 
   /// Updates the name of an existing list in `public.listas_do_usuario`.
@@ -60,9 +65,9 @@ class SupabaseListService {
 
   /// Inserts a category into `public.categorias_da_lista`.
   ///
-  /// Returns the full inserted row, including the DB-generated [id].
   /// Throws a [PostgrestException] or [Exception] on failure.
-  Future<Map<String, dynamic>> insertCategory({
+  Future<void> insertCategory({
+    required String id,
     required String listId,
     required String name,
     required String corHex,
@@ -70,21 +75,22 @@ class SupabaseListService {
     bool colapsada = false,
   }) async {
     final now = DateTime.now().toUtc();
-    final response = await _client
+    await _client
         .from('categorias_da_lista')
-        .insert({
-          'lista_id': listId,
-          'nome': name,
-          'cor_hex': corHex,
-          'ordem': ordem,
-          'colapsada': colapsada,
-          'criado_em': now.toIso8601String(),
-          'atualizado_em': now.toIso8601String(),
-        })
-        .select()
-        .single();
-
-    return response;
+        .upsert(
+          {
+            'id': id,
+            'lista_id': listId,
+            'nome': name,
+            'cor_hex': corHex,
+            'ordem': ordem,
+            'colapsada': colapsada,
+            'criado_em': now.toIso8601String(),
+            'atualizado_em': now.toIso8601String(),
+          },
+          onConflict: 'id',
+          ignoreDuplicates: true,
+        );
   }
 
   /// Updates a category's name in `public.categorias_da_lista`.
@@ -152,9 +158,9 @@ class SupabaseListService {
   /// [categoryId] can be null - if so, the database trigger will automatically
   /// assign a 'sem-categoria' category for the list via the get_or_create_sem_categoria function.
   ///
-  /// Returns the full inserted row, including the DB-generated [id].
   /// Throws a [PostgrestException] or [Exception] on failure.
-  Future<Map<String, dynamic>> insertItem({
+  Future<void> insertItem({
+    required String id,
     required String listId,
     required String? categoryId,
     required String nome,
@@ -171,31 +177,32 @@ class SupabaseListService {
     String? refeicaoOrigemResumo,
   }) async {
     final now = DateTime.now().toUtc();
-    final response = await _client
+    await _client
         .from('itens_da_lista')
-        .insert({
-          'lista_id': listId,
-          'categoria_id': categoryId,
-          'nome': nome,
-          'descricao': descricao,
-          'quantidade_compra': quantidadeCompra,
-          'unidade_compra': unidadeCompra,
-          'preco_base_centavos': precoCentavos,
-          'unidade_preco': unidadePreco,
-          'valor_total_centavos': totalCentavos,
-          'completo': completo,
-          'completo_em': completoEm?.toUtc().toIso8601String(),
-          'origem': origem,
-          'refeicao_origem_resumo': refeicaoOrigemResumo,
-          'ordem': ordem,
-          'criado_em': now.toIso8601String(),
-          'atualizado_em': now.toIso8601String(),
-          'removido_em': null,
-        })
-        .select()
-        .single();
-
-    return response;
+        .upsert(
+          {
+            'id': id,
+            'lista_id': listId,
+            'categoria_id': categoryId,
+            'nome': nome,
+            'descricao': descricao,
+            'quantidade_compra': quantidadeCompra,
+            'unidade_compra': unidadeCompra,
+            'preco_base_centavos': precoCentavos,
+            'unidade_preco': unidadePreco,
+            'valor_total_centavos': totalCentavos,
+            'completo': completo,
+            'completo_em': completoEm?.toUtc().toIso8601String(),
+            'origem': origem,
+            'refeicao_origem_resumo': refeicaoOrigemResumo,
+            'ordem': ordem,
+            'criado_em': now.toIso8601String(),
+            'atualizado_em': now.toIso8601String(),
+            'removido_em': null,
+          },
+          onConflict: 'id',
+          ignoreDuplicates: true,
+        );
   }
 
   /// Updates mutable fields of an item in `public.itens_da_lista`.
@@ -375,7 +382,7 @@ class SupabaseListService {
           .eq('lista_id', listId)
           .eq('nome', 'Sem categoria')
           .maybeSingle();
-      
+
       return response?['id'] as String?;
     } catch (e) {
       debugPrint('Error getting sem-categoria category ID: $e');

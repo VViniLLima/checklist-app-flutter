@@ -19,7 +19,11 @@ class SyncQueueRepository {
   }
 
   /// Loads all pending operations from storage.
-  Future<List<PendingOperation>> loadQueue() async {
+  Future<List<PendingOperation>> loadQueue() async => _readQueue();
+
+  /// Leitura síncrona. Quem altera a fila deve ler e gravar sem `await` entre
+  /// os dois, para não sobrescrever uma alteração simultânea.
+  List<PendingOperation> _readQueue() {
     final jsonString = _prefs.getString(_queueKey);
     if (jsonString == null || jsonString.isEmpty) {
       return [];
@@ -45,22 +49,23 @@ class SyncQueueRepository {
   }
 
   /// Enqueues a new operation at the end of the queue.
-  Future<void> enqueue(PendingOperation operation) async {
-    final currentQueue = await loadQueue();
-    currentQueue.add(operation);
-    await saveQueue(currentQueue);
+  Future<void> enqueue(PendingOperation operation) => enqueueAll([operation]);
+
+  /// Enqueues several operations, preserving their order.
+  Future<void> enqueueAll(List<PendingOperation> operations) async {
+    await saveQueue([..._readQueue(), ...operations]);
   }
 
   /// Removes an operation from the queue by its ID.
   Future<void> remove(String operationId) async {
-    final currentQueue = await loadQueue();
+    final currentQueue = _readQueue();
     currentQueue.removeWhere((op) => op.id == operationId);
     await saveQueue(currentQueue);
   }
 
   /// Updates the retry count for a specific operation.
   Future<void> updateRetryCount(String operationId, int newCount) async {
-    final currentQueue = await loadQueue();
+    final currentQueue = _readQueue();
     final index = currentQueue.indexWhere((op) => op.id == operationId);
     if (index != -1) {
       currentQueue[index] = currentQueue[index].copyWith(retryCount: newCount);

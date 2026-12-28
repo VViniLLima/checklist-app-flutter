@@ -5,13 +5,13 @@ import '../../features/shopping_list/models/pending_operation.dart';
 import '../../features/shopping_list/models/shopping_item.dart';
 import '../../features/shopping_list/data/sync_queue_repository.dart';
 
-/// UUID v4 regex pattern for validation.
+/// UUID regex pattern for validation (any version).
 final _uuidRegex = RegExp(
-  r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
   caseSensitive: false,
 );
 
-/// Returns true if [value] is a valid UUID v4 string.
+/// Returns true if [value] is a valid UUID string.
 bool _isValidUuid(String value) => _uuidRegex.hasMatch(value);
 
 /// Service responsible for managing offline-to-online sync of shopping list operations.
@@ -28,41 +28,17 @@ class SyncService extends ChangeNotifier {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   bool _isProcessing = false;
 
+  /// Conta conectada. Só as operações dela são enviadas.
+  String? _currentUserId;
+
   SyncStatusState _status = SyncStatusState.idle;
   int _pendingCount = 0;
   String? _lastError;
-
-  // Stream for notifying when a createList operation succeeds
-  final StreamController<Map<String, String>> _createListSyncController =
-      StreamController<Map<String, String>>.broadcast();
-
-  // Stream for notifying when a createCategory operation succeeds
-  final StreamController<Map<String, String>> _createCategorySyncController =
-      StreamController<Map<String, String>>.broadcast();
-
-  // Stream for notifying when a createItem operation succeeds
-  final StreamController<Map<String, String>> _createItemSyncController =
-      StreamController<Map<String, String>>.broadcast();
 
   // Getters for UI
   SyncStatusState get status => _status;
   int get pendingCount => _pendingCount;
   String? get lastError => _lastError;
-
-  /// Stream that emits events when a createList operation is successfully synced.
-  /// Each event is a Map with keys 'tempId' and 'dbId'.
-  Stream<Map<String, String>> get onCreateListSynced =>
-      _createListSyncController.stream;
-
-  /// Stream that emits events when a createCategory operation is successfully synced.
-  /// Each event is a Map with keys 'tempId' and 'dbId'.
-  Stream<Map<String, String>> get onCreateCategorySynced =>
-      _createCategorySyncController.stream;
-
-  /// Stream that emits events when a createItem operation is successfully synced.
-  /// Each event is a Map with keys 'tempId' and 'dbId'.
-  Stream<Map<String, String>> get onCreateItemSynced =>
-      _createItemSyncController.stream;
 
   SyncService({
     required SyncQueueRepository queueRepo,
@@ -80,13 +56,42 @@ class SyncService extends ChangeNotifier {
     );
   }
 
+  /// Informa a conta conectada (nulo ao sair) e envia o que ela tem pendente.
+  ///
+  /// Operações de outras contas usadas no aparelho ficam na fila até o próximo
+  /// login delas: o banco as recusaria com a sessão atual.
+  void setCurrentUser(String? userId) {
+    if (_currentUserId == userId) return;
+    _currentUserId = userId;
+    unawaited(_updatePendingCount());
+    if (userId != null) unawaited(processQueue());
+  }
+
+  /// Operações que a conta conectada pode enviar, em ordem.
+  Future<List<PendingOperation>> _loadSendableQueue() async {
+    final userId = _currentUserId;
+    if (userId == null) return [];
+    return (await _queueRepo.loadQueue())
+        .where((op) => op.ownerId == null || op.ownerId == userId)
+        .toList();
+  }
+
   /// Enqueues a new operation for sync.
-  Future<void> enqueue(PendingOperation operation) async {
-    await _queueRepo.enqueue(operation);
+  Future<void> enqueue(PendingOperation operation) => enqueueAll([operation]);
+
+  /// Enqueues several operations for sync, preserving their order.
+  Future<void> enqueueAll(List<PendingOperation> operations) async {
+    if (operations.isEmpty) return;
+    await _queueRepo.enqueueAll([
+      for (final op in operations)
+        op.ownerId == null ? op.copyWith(ownerId: _currentUserId) : op,
+    ]);
     await _updatePendingCount();
-    debugPrint(
-      'SyncService: Enqueued operation ${operation.id} (${operation.type})',
-    );
+    for (final operation in operations) {
+      debugPrint(
+        'SyncService: Enqueued operation ${operation.id} (${operation.type})',
+      );
+    }
 
     // If we're online, try to process immediately
     final results = await _connectivity.checkConnectivity();
@@ -103,6 +108,7 @@ class SyncService extends ChangeNotifier {
       debugPrint('SyncService: Already processing queue, skipping');
       return;
     }
+    if (_currentUserId == null) return;
 
     final results = await _connectivity.checkConnectivity();
     final isOnline =
@@ -111,16 +117,21 @@ class SyncService extends ChangeNotifier {
       debugPrint('SyncService: Offline, skipping queue processing');
       return;
     }
+    // Another call may have started while connectivity was being checked
+    if (_isProcessing) return;
 
     _isProcessing = true;
     _setStatus(SyncStatusState.syncing);
     _lastError = null;
 
     try {
-      final queue = await _queueRepo.loadQueue();
+      var queue = await _loadSendableQueue();
       debugPrint('SyncService: Processing ${queue.length} pending operations');
 
-      for (final operation in queue) {
+      // Reads the queue again after each operation, so that operations enqueued
+      // in the meantime are processed too.
+      while (queue.isNotEmpty) {
+        final operation = queue.first;
         try {
           await _processOperation(operation);
           await _queueRepo.remove(operation.id);
@@ -128,6 +139,7 @@ class SyncService extends ChangeNotifier {
           debugPrint(
             'SyncService: Successfully synced operation ${operation.id}',
           );
+          queue = await _loadSendableQueue();
         } catch (e) {
           debugPrint(
             'SyncService: Failed to sync operation ${operation.id}: $e',
@@ -162,7 +174,7 @@ class SyncService extends ChangeNotifier {
       }
 
       // If we processed everything without errors, go back to idle
-      final remainingQueue = await _queueRepo.loadQueue();
+      final remainingQueue = await _loadSendableQueue();
       if (remainingQueue.isEmpty && _status != SyncStatusState.error) {
         _setStatus(SyncStatusState.idle);
       }
@@ -204,23 +216,30 @@ class SyncService extends ChangeNotifier {
     }
   }
 
+  /// ID of the record to create. Operations enqueued by older versions stored it
+  /// as `tempId`, and the local data still uses that value.
+  String _recordId(Map<String, dynamic> payload) =>
+      (payload['id'] ?? payload['tempId']) as String;
+
   /// Processes a createList operation.
   Future<void> _processCreateList(PendingOperation operation) async {
     final payload = operation.payload;
-    final userId = payload['userId'] as String;
-    final name = payload['name'] as String;
-    final tempId = payload['tempId'] as String;
+    final id = _recordId(payload);
 
-    final row = await _supabaseService.insertManualList(
-      userId: userId,
-      name: name,
+    if (!_isValidUuid(id)) {
+      debugPrint(
+        'SyncService: Skipping createList with invalid id "$id" (not a UUID)',
+      );
+      return;
+    }
+
+    await _supabaseService.insertList(
+      id: id,
+      userId: payload['userId'] as String,
+      name: payload['name'] as String,
+      origem: payload['origem'] as String? ?? 'manual',
     );
-    final dbId = row['id'] as String;
-
-    // Notify listeners that a createList operation was successfully synced
-    // The controller will use this to update the local list ID from tempId to dbId
-    _createListSyncController.add({'tempId': tempId, 'dbId': dbId});
-    debugPrint('SyncService: Created list $dbId (was $tempId)');
+    debugPrint('SyncService: Created list $id');
   }
 
   /// Processes a renameList operation.
@@ -252,16 +271,12 @@ class SyncService extends ChangeNotifier {
   }
 
   /// Processes a createCategory operation.
-  ///
-  /// On success, emits an event on [onCreateCategorySynced] so the controller
-  /// can replace the local tempId with the DB-generated UUID.
   Future<void> _processCreateCategory(PendingOperation operation) async {
     final payload = operation.payload;
     final listId = payload['listId'] as String;
     final name = payload['name'] as String;
     final corHex = payload['corHex'] as String;
     final ordem = payload['ordem'] as int;
-    final tempId = payload['tempId'] as String?;
 
     // Skip operations with invalid (non-UUID) list IDs — these were created
     // before UUID generation was introduced and cannot be synced.
@@ -272,21 +287,17 @@ class SyncService extends ChangeNotifier {
       return;
     }
 
-    final row = await _supabaseService.insertCategory(
+    final id = _recordId(payload);
+    await _supabaseService.insertCategory(
+      id: id,
       listId: listId,
       name: name,
       corHex: corHex,
       ordem: ordem,
+      colapsada: payload['colapsada'] as bool? ?? false,
     );
-    final dbId = row['id'] as String;
 
-    // Notify listeners so the controller can update the local category ID
-    if (tempId != null) {
-      _createCategorySyncController.add({'tempId': tempId, 'dbId': dbId});
-    }
-    debugPrint(
-      'SyncService: Created category $dbId (was $tempId) in list $listId',
-    );
+    debugPrint('SyncService: Created category $id in list $listId');
   }
 
   /// Processes an updateCategory operation.
@@ -341,13 +352,9 @@ class SyncService extends ChangeNotifier {
   }
 
   /// Processes a createItem operation.
-  ///
-  /// On success, emits an event on [onCreateItemSynced] so the controller
-  /// can replace the local tempId with the DB-generated UUID.
   Future<void> _processCreateItem(PendingOperation operation) async {
     final payload = operation.payload;
     final listId = payload['listId'] as String;
-    final tempId = payload['tempId'] as String?;
 
     // Skip operations with invalid (non-UUID) list IDs.
     if (!_isValidUuid(listId)) {
@@ -373,7 +380,9 @@ class SyncService extends ChangeNotifier {
         ? DateTime.parse(completoEmStr)
         : null;
 
-    final row = await _supabaseService.insertItem(
+    final id = _recordId(payload);
+    await _supabaseService.insertItem(
+      id: id,
       listId: listId,
       categoryId: categoryId,
       nome: nome,
@@ -387,13 +396,7 @@ class SyncService extends ChangeNotifier {
       ordem: ordem,
       completoEm: completoEm,
     );
-    final dbId = row['id'] as String;
-
-    // Notify listeners so the controller can update the local item ID
-    if (tempId != null) {
-      _createItemSyncController.add({'tempId': tempId, 'dbId': dbId});
-    }
-    debugPrint('SyncService: Created item $dbId (was $tempId) in list $listId');
+    debugPrint('SyncService: Created item $id in list $listId');
   }
 
   /// Processes an updateItem operation.
@@ -469,7 +472,7 @@ class SyncService extends ChangeNotifier {
 
   /// Updates the pending count from the repository.
   Future<void> _updatePendingCount() async {
-    final queue = await _queueRepo.loadQueue();
+    final queue = await _loadSendableQueue();
     _pendingCount = queue.length;
     notifyListeners();
   }
@@ -483,9 +486,6 @@ class SyncService extends ChangeNotifier {
   @override
   void dispose() {
     _connectivitySub?.cancel();
-    _createListSyncController.close();
-    _createCategorySyncController.close();
-    _createItemSyncController.close();
     super.dispose();
   }
 }

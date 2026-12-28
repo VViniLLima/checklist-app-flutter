@@ -5,10 +5,12 @@ import '../models/category.dart' as models;
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../models/pending_operation.dart';
+import '../data/list_content_copy.dart';
 import '../data/shopping_repository.dart';
 import '../../../core/services/user_identity_service.dart';
 import '../../../core/services/sync_service.dart';
 import '../services/supabase_list_service.dart';
+import '../services/sync_operations.dart';
 
 const _uuid = Uuid();
 
@@ -55,9 +57,6 @@ class ShoppingListController extends ChangeNotifier {
 
   // Optional sync service for offline-to-online sync
   SyncService? _syncService;
-  StreamSubscription<Map<String, String>>? _createListSyncSubscription;
-  StreamSubscription<Map<String, String>>? _createCategorySyncSubscription;
-  StreamSubscription<Map<String, String>>? _createItemSyncSubscription;
 
   List<ShoppingList> _shoppingLists = [];
   String? _activeListId;
@@ -82,107 +81,20 @@ class ShoppingListController extends ChangeNotifier {
   ) {
     _supabaseListService = service;
     _authenticatedUserId = authenticatedUserId;
+    _syncService?.setCurrentUser(authenticatedUserId);
   }
 
   /// Called from [main.dart] to inject the sync service.
   void setSyncService(SyncService? service) {
-    // Cancel previous subscriptions if any
-    _createListSyncSubscription?.cancel();
-    _createCategorySyncSubscription?.cancel();
-    _createItemSyncSubscription?.cancel();
-
     _syncService = service;
-
-    // Subscribe to createList sync events to update local list IDs
-    if (service != null) {
-      _createListSyncSubscription = service.onCreateListSynced.listen((event) {
-        final tempId = event['tempId']!;
-        final dbId = event['dbId']!;
-        _updateListIdAfterSync(tempId, dbId);
-      });
-
-      // Subscribe to createCategory sync events to update local category IDs
-      _createCategorySyncSubscription = service.onCreateCategorySynced.listen((
-        event,
-      ) {
-        final tempId = event['tempId']!;
-        final dbId = event['dbId']!;
-        _updateCategoryIdAfterSync(tempId, dbId);
-      });
-
-      // Subscribe to createItem sync events to update local item IDs
-      _createItemSyncSubscription = service.onCreateItemSynced.listen((event) {
-        final tempId = event['tempId']!;
-        final dbId = event['dbId']!;
-        _updateItemIdAfterSync(tempId, dbId);
-      });
-    }
+    service?.setCurrentUser(_authenticatedUserId);
   }
 
-  /// Updates a local list's ID from tempId to dbId after successful sync.
-  void _updateListIdAfterSync(String tempId, String dbId) {
-    final index = _shoppingLists.indexWhere((list) => list.id == tempId);
-    if (index != -1) {
-      _shoppingLists[index] = _shoppingLists[index].copyWith(id: dbId);
-      // Update active list ID if it was the tempId
-      if (_activeListId == tempId) {
-        _activeListId = dbId;
-      }
-      // Persist the updated lists
-      _repository.saveShoppingLists(
-        _shoppingLists,
-        _userIdentityService.currentOwnerId,
-      );
-      notifyListeners();
-      debugPrint(
-        'ShoppingListController: Updated list ID from $tempId to $dbId',
-      );
-    }
-  }
-
-  /// Updates a local category's ID from tempId to dbId after successful sync.
-  ///
-  /// Also updates any items that reference the old tempId so foreign-key
-  /// consistency is maintained in local storage.
-  void _updateCategoryIdAfterSync(String tempId, String dbId) {
-    if (_activeListId == null) return;
-
-    final catIndex = _categories.indexWhere((cat) => cat.id == tempId);
-    if (catIndex == -1) return;
-
-    // Replace the category ID
-    _categories[catIndex] = _categories[catIndex].copyWith(id: dbId);
-
-    // Update any items that reference the old tempId
-    _items = _items.map((item) {
-      if (item.categoryId == tempId) {
-        return item.copyWith(categoryId: dbId);
-      }
-      return item;
-    }).toList();
-
-    // Persist both
-    _repository.saveCategories(_activeListId!, _categories);
-    _repository.saveItems(_activeListId!, _items);
-    notifyListeners();
-    debugPrint(
-      'ShoppingListController: Updated category ID from $tempId to $dbId',
-    );
-  }
-
-  /// Updates a local item's ID from tempId to dbId after successful sync.
-  void _updateItemIdAfterSync(String tempId, String dbId) {
-    if (_activeListId == null) return;
-
-    final idx = _items.indexWhere((item) => item.id == tempId);
-    if (idx == -1) return;
-
-    _items[idx] = _items[idx].copyWith(id: dbId);
-
-    _repository.saveItems(_activeListId!, _items);
-    notifyListeners();
-    debugPrint('ShoppingListController: Updated item ID from $tempId to $dbId');
-  }
+  /// Se as alterações devem ser enviadas ao Supabase (há usuário autenticado).
+  bool get _isCloudEnabled =>
+      _supabaseListService != null &&
+      _authenticatedUserId != null &&
+      _authenticatedUserId!.isNotEmpty;
 
   // ==================== Getters ====================
 
@@ -304,10 +216,11 @@ class ShoppingListController extends ChangeNotifier {
         _activeListId = _repository.loadActiveListId();
       }
 
-      // If no lists exist, create default list
-      if (_shoppingLists.isEmpty) {
+      // Visitantes começam com uma lista pronta. Para usuários autenticados,
+      // ela seria enviada à conta a cada nova instalação.
+      if (_shoppingLists.isEmpty && !_userIdentityService.isAuthenticated) {
         final defaultList = ShoppingList(
-          id: 'list-${DateTime.now().millisecondsSinceEpoch}',
+          id: _uuid.v4(),
           name: 'Lista de compras 1',
           ownerId: ownerId,
           createdAt: DateTime.now(),
@@ -378,7 +291,7 @@ class ShoppingListController extends ChangeNotifier {
     // Ensure "Sem categoria" exists and then normalize sortOrder values
     _ensureSemCategoriaExists();
     await _normalizeCategorySortOrdersIfNeeded();
-    
+
     // Ensure database has sem-categoria category for consistency
     await _initializeDatabaseCategories();
   }
@@ -425,16 +338,18 @@ class ShoppingListController extends ChangeNotifier {
         isCollapsed: false,
         colorValue: 0xFFE3F2FD,
       );
-      
+
       _categories.insert(0, semCategoria); // Insert at beginning
-      
+
       if (_activeListId != null) {
         // Save local representation
         _repository.saveCategories(_activeListId!, _categories);
-        
+
         // Database will automatically create sem-categoria when needed
         // via the get_or_create_sem_categoria function triggered by insert operations
-        debugPrint('Virtual sem-categoria created locally; DB category will be created on first item insertion');
+        debugPrint(
+          'Virtual sem-categoria created locally; DB category will be created on first item insertion',
+        );
       }
     }
   }
@@ -454,18 +369,16 @@ class ShoppingListController extends ChangeNotifier {
   /// Adiciona nova lista de compras.
   ///
   /// Inserts locally first (optimistic), then attempts to persist to Supabase
-  /// when the user is authenticated. On success, the temporary local ID is
-  /// replaced by the DB-generated UUID so local state and the DB stay in sync.
+  /// when the user is authenticated, using the same ID.
   ///
   /// Returns an [AddListResult] containing the list ID and a flag indicating
   /// whether the operation was queued for offline sync (i.e., Supabase failed).
   Future<AddListResult> addShoppingList(String name) async {
     final ownerId = _userIdentityService.currentOwnerId;
-    final tempId = 'list-${DateTime.now().millisecondsSinceEpoch}';
     final now = DateTime.now();
 
     final newList = ShoppingList(
-      id: tempId,
+      id: _uuid.v4(),
       name: name,
       ownerId: ownerId,
       createdAt: now,
@@ -478,45 +391,27 @@ class ShoppingListController extends ChangeNotifier {
     notifyListeners();
 
     // --- Supabase persist (authenticated users only) ---
-    if (_supabaseListService != null &&
-        _authenticatedUserId != null &&
-        _authenticatedUserId!.isNotEmpty) {
+    if (_isCloudEnabled) {
+      final userId = _authenticatedUserId!;
       try {
-        final row = await _supabaseListService!.insertManualList(
-          userId: _authenticatedUserId!,
+        await _supabaseListService!.insertList(
+          id: newList.id,
+          userId: userId,
           name: name,
         );
-        final dbId = row['id'] as String;
-
-        // Replace the temporary local ID with the Supabase-generated UUID
-        final idx = _shoppingLists.indexWhere((l) => l.id == tempId);
-        if (idx != -1) {
-          _shoppingLists[idx] = _shoppingLists[idx].copyWith(id: dbId);
-          await _repository.saveShoppingLists(_shoppingLists, ownerId);
-          notifyListeners();
-          return AddListResult(id: dbId, wasQueuedForSync: false);
-        }
       } catch (e) {
         debugPrint('Erro ao salvar lista no Supabase: $e');
         // Enqueue for sync instead of rethrowing
         if (_syncService != null) {
-          final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
-            type: PendingOperationType.createList,
-            payload: {
-              'userId': _authenticatedUserId!,
-              'name': name,
-              'tempId': tempId,
-            },
-            timestamp: now,
+          await _syncService!.enqueue(
+            createListOperation(newList, userId: userId),
           );
-          await _syncService!.enqueue(operation);
-          return AddListResult(id: tempId, wasQueuedForSync: true);
+          return AddListResult(id: newList.id, wasQueuedForSync: true);
         }
       }
     }
 
-    return AddListResult(id: tempId, wasQueuedForSync: false);
+    return AddListResult(id: newList.id, wasQueuedForSync: false);
   }
 
   /// Define a lista ativa e carrega seus dados
@@ -560,7 +455,7 @@ class ShoppingListController extends ChangeNotifier {
         // Enqueue for sync instead of rethrowing
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.renameList,
             payload: {'listId': listId, 'newName': newName},
             timestamp: DateTime.now(),
@@ -689,7 +584,7 @@ class ShoppingListController extends ChangeNotifier {
         // Enqueue for sync instead of rethrowing
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.deleteList,
             payload: {'listId': listId},
             timestamp: DateTime.now(),
@@ -701,26 +596,34 @@ class ShoppingListController extends ChangeNotifier {
   }
 
   /// Duplica uma lista de compras com todas as suas categorias e itens
+  ///
+  /// A cópia recebe IDs próprios, para que editá-la não altere a original.
   Future<void> duplicateShoppingList(String listId) async {
     final original = _shoppingLists.firstWhere((list) => list.id == listId);
+    final now = DateTime.now();
 
     // Cria nova lista com nome modificado
-    final newId = 'list-${DateTime.now().millisecondsSinceEpoch}';
     final newList = ShoppingList(
-      id: newId,
+      id: _uuid.v4(),
       name: '${original.name} (cópia)',
       ownerId: _userIdentityService.currentOwnerId,
-      createdAt: DateTime.now(),
-      lastModifiedAt: DateTime.now(),
+      createdAt: now,
+      lastModifiedAt: now,
     );
 
-    // Copia categorias e itens da lista original
-    final categories = await _repository.loadCategories(listId);
-    final items = await _repository.loadItems(listId);
+    final content = remapListContent(
+      (
+        categories: await _repository.loadCategories(listId),
+        items: await _repository.loadItems(listId),
+      ),
+      listId: newList.id,
+      categoryId: (_) => _uuid.v4(),
+      itemId: (_) => _uuid.v4(),
+    );
 
     // Salva os dados da nova lista
-    await _repository.saveCategories(newId, categories);
-    await _repository.saveItems(newId, items);
+    await _repository.saveCategories(newList.id, content.categories);
+    await _repository.saveItems(newList.id, content.items);
 
     // Adiciona a nova lista à lista de listas
     _shoppingLists.add(newList);
@@ -730,6 +633,18 @@ class ShoppingListController extends ChangeNotifier {
     );
 
     notifyListeners();
+
+    if (_isCloudEnabled) {
+      await _syncService?.enqueueAll(
+        uploadListOperations(
+          list: newList,
+          categories: content.categories,
+          items: content.items,
+          userId: _authenticatedUserId!,
+          origem: 'duplicada',
+        ),
+      );
+    }
   }
 
   /// Recupera dados de uma lista específica (para histórico) sem torná-la ativa
@@ -750,12 +665,11 @@ class ShoppingListController extends ChangeNotifier {
       return const AddCategoryResult(id: '', wasQueuedForSync: false);
     }
 
-    final tempId = _uuid.v4();
-    final now = DateTime.now();
+    final listId = _activeListId!;
     final corHex = '#E3F2FD'; // Default color
 
     final newCategory = models.Category.create(
-      id: tempId,
+      id: _uuid.v4(),
       name: name,
       // Assign next sort order at the end of current categories
       sortOrder: (_categories.isEmpty
@@ -774,63 +688,35 @@ class ShoppingListController extends ChangeNotifier {
     notifyListeners();
 
     // --- Supabase persist (authenticated users only) ---
-    if (_supabaseListService != null &&
-        _authenticatedUserId != null &&
-        _authenticatedUserId!.isNotEmpty) {
+    if (_isCloudEnabled) {
       try {
-        final row = await _supabaseListService!.insertCategory(
-          listId: _activeListId!,
+        await _supabaseListService!.insertCategory(
+          id: newCategory.id,
+          listId: listId,
           name: name,
           corHex: corHex,
           ordem: newCategory.sortOrder,
         );
-        final dbId = row['id'] as String;
-
-        // Replace the temporary local ID with the Supabase-generated UUID
-        final idx = _categories.indexWhere((c) => c.id == tempId);
-        if (idx != -1) {
-          _categories[idx] = _categories[idx].copyWith(id: dbId);
-          // Update any items that already reference the tempId
-          _items = _items.map((item) {
-            if (item.categoryId == tempId) {
-              return item.copyWith(categoryId: dbId);
-            }
-            return item;
-          }).toList();
-          await _repository.saveCategories(_activeListId!, _categories);
-          await _repository.saveItems(_activeListId!, _items);
-          notifyListeners();
-        }
-        return AddCategoryResult(id: dbId, wasQueuedForSync: false);
       } catch (e) {
         debugPrint('Erro ao salvar categoria no Supabase: $e');
         // Enqueue for sync instead of rethrowing
         if (_syncService != null) {
-          final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
-            type: PendingOperationType.createCategory,
-            payload: {
-              'listId': _activeListId!,
-              'name': name,
-              'corHex': corHex,
-              'ordem': newCategory.sortOrder,
-              'tempId': tempId, // needed so SyncService can emit the ID swap
-            },
-            timestamp: now,
+          await _syncService!.enqueue(
+            createCategoryOperation(newCategory, listId),
           );
-          await _syncService!.enqueue(operation);
-          return AddCategoryResult(id: tempId, wasQueuedForSync: true);
+          return AddCategoryResult(id: newCategory.id, wasQueuedForSync: true);
         }
       }
     }
 
-    return AddCategoryResult(id: tempId, wasQueuedForSync: false);
+    return AddCategoryResult(id: newCategory.id, wasQueuedForSync: false);
   }
 
   /// Remove categoria (itens ficam sem categoria)
   Future<void> removeCategory(String categoryId) async {
     if (_activeListId == null) return;
-    if (categoryId == 'sem-categoria') return;  // Keep protection for virtual category
+    if (categoryId == 'sem-categoria')
+      return; // Keep protection for virtual category
 
     // --- Optimistic local remove ---
     _categories.removeWhere((cat) => cat.id == categoryId);
@@ -838,7 +724,9 @@ class ShoppingListController extends ChangeNotifier {
     // Move itens da categoria removida para uncategorized (null categoryId)
     _items = _items.map((item) {
       if (item.categoryId == categoryId) {
-        return item.copyWith(categoryId: null);  // Set to null, not 'sem-categoria'
+        return item.copyWith(
+          categoryId: null,
+        ); // Set to null, not 'sem-categoria'
       }
       return item;
     }).toList();
@@ -859,7 +747,7 @@ class ShoppingListController extends ChangeNotifier {
         // Enqueue for sync instead of rethrowing
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.deleteCategory,
             payload: {'categoryId': categoryId},
             timestamp: DateTime.now(),
@@ -895,7 +783,7 @@ class ShoppingListController extends ChangeNotifier {
         // Enqueue for sync instead of rethrowing
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.deleteCategory,
             payload: {'categoryId': categoryId},
             timestamp: DateTime.now(),
@@ -933,7 +821,7 @@ class ShoppingListController extends ChangeNotifier {
         // Enqueue for sync instead of rethrowing
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.updateCategory,
             payload: {'categoryId': categoryId, 'newName': newName},
             timestamp: DateTime.now(),
@@ -976,7 +864,7 @@ class ShoppingListController extends ChangeNotifier {
           final corHex =
               '#${colorValue.toRadixString(16).padLeft(8, '0').toUpperCase()}';
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.updateCategory,
             payload: {'categoryId': categoryId, 'newCorHex': corHex},
             timestamp: DateTime.now(),
@@ -1020,7 +908,7 @@ class ShoppingListController extends ChangeNotifier {
         // Enqueue for sync instead of rethrowing
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.updateCategory,
             payload: {
               'categoryId': categoryId,
@@ -1118,7 +1006,7 @@ class ShoppingListController extends ChangeNotifier {
           for (final cat in _categories) {
             if (cat.id != 'sem-categoria') {
               final operation = PendingOperation(
-                id: 'op-${DateTime.now().millisecondsSinceEpoch}-${cat.id}',
+                id: newOperationId(),
                 type: PendingOperationType.updateCategory,
                 payload: {'categoryId': cat.id, 'newOrdem': cat.sortOrder},
                 timestamp: DateTime.now(),
@@ -1136,33 +1024,34 @@ class ShoppingListController extends ChangeNotifier {
   /// Converts a double currency value to integer cents (e.g. 2.50 → 250).
   static int _toCents(double value) => (value * 100).round();
 
-  /// Builds the payload map for a [PendingOperationType.createItem] operation.
-  Map<String, dynamic> _buildCreateItemPayload(ShoppingItem item) {
-    return {
-      'listId': item.listId ?? _activeListId!,
-      'tempId': item.id,
-      // Pass categoryId directly - database trigger will handle null assignment
-      'categoryId': item.categoryId,
-      'nome': item.name,
-      'quantidadeCompra': item.quantityValue,
-      'unidadeCompra': item.quantityUnit,
-      'precoCentavos': _toCents(item.priceValue),
-      'unidadePreco': item.priceUnit,
-      'totalCentavos': _toCents(item.totalValue),
-      'completo': item.isChecked,
-      'completoEm': item.checkedAt?.toUtc().toIso8601String(),
-      'origem': item.origem.name,
-      'ordem': item.ordemDb,
-    };
+  /// Cria [item] no Supabase, ou o coloca na fila se o envio falhar.
+  Future<void> _sendNewItem(ShoppingItem item, String listId) async {
+    if (!_isCloudEnabled) return;
+    try {
+      await _supabaseListService!.insertItem(
+        id: item.id,
+        listId: listId,
+        categoryId: item.categoryId,
+        nome: item.name,
+        quantidadeCompra: item.quantityValue > 0 ? item.quantityValue : 1,
+        unidadeCompra: item.quantityUnit,
+        precoCentavos: _toCents(item.priceValue),
+        unidadePreco: item.priceUnit,
+        totalCentavos: _toCents(item.totalValue),
+        completo: item.isChecked,
+        completoEm: item.checkedAt,
+        origem: item.origem.name,
+        ordem: item.ordemDb,
+      );
+    } catch (e) {
+      debugPrint('Erro ao salvar item no Supabase: $e');
+      await _syncService?.enqueue(createItemOperation(item, listId));
+    }
   }
 
   /// Adds a new item to a category (or to 'sem-categoria' when categoryId is null).
   ///
-  /// Items with null categoryId will be automatically assigned to 'sem-categoria' 
-  /// at the database level via PostgreSQL triggers.
-  ///
   /// Inserts locally first (optimistic), then attempts to persist to Supabase.
-  /// On success, the temporary local ID is replaced by the DB-generated UUID.
   /// On failure, the operation is enqueued for later sync.
   Future<void> addItem(
     String name,
@@ -1176,11 +1065,9 @@ class ShoppingListController extends ChangeNotifier {
   }) async {
     if (_activeListId == null) return;
 
-    final tempId = _uuid.v4();
-    final now = DateTime.now();
-
+    final listId = _activeListId!;
     final newItem = ShoppingItem.create(
-      id: tempId,
+      id: _uuid.v4(),
       name: name,
       categoryId: normalizeCategoryId(categoryId),
       listId: _activeListId,
@@ -1202,47 +1089,7 @@ class ShoppingListController extends ChangeNotifier {
     // Re-evaluate category ordering because adding an item can change completion
     await reorderCategoriesBasedOnCompletion();
 
-    // --- Supabase persist (authenticated users only) ---
-    if (_supabaseListService != null &&
-        _authenticatedUserId != null &&
-        _authenticatedUserId!.isNotEmpty) {
-      try {
-        // Pass categoryId directly - database trigger will handle null assignment
-        final row = await _supabaseListService!.insertItem(
-          listId: _activeListId!,
-          categoryId: newItem.categoryId,
-          nome: name,
-          quantidadeCompra: newItem.quantityValue,
-          unidadeCompra: newItem.quantityUnit,
-          precoCentavos: _toCents(newItem.priceValue),
-          unidadePreco: newItem.priceUnit,
-          totalCentavos: _toCents(newItem.totalValue),
-          completo: newItem.isChecked,
-          origem: newItem.origem.name,
-          ordem: newItem.ordemDb,
-        );
-        final dbId = row['id'] as String;
-
-        // Replace the temporary local ID with the Supabase-generated UUID
-        final idx = _items.indexWhere((i) => i.id == tempId);
-        if (idx != -1) {
-          _items[idx] = _items[idx].copyWith(id: dbId);
-          await _repository.saveItems(_activeListId!, _items);
-          notifyListeners();
-        }
-      } catch (e) {
-        debugPrint('Erro ao salvar item no Supabase: $e');
-        if (_syncService != null) {
-          final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
-            type: PendingOperationType.createItem,
-            payload: _buildCreateItemPayload(newItem),
-            timestamp: now,
-          );
-          await _syncService!.enqueue(operation);
-        }
-      }
-    }
+    await _sendNewItem(newItem, listId);
   }
 
   /// Removes an item from the list (soft-deletes in Supabase).
@@ -1270,7 +1117,7 @@ class ShoppingListController extends ChangeNotifier {
         debugPrint('Erro ao remover item no Supabase: $e');
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.deleteItem,
             payload: {'itemId': itemId},
             timestamp: DateTime.now(),
@@ -1360,7 +1207,7 @@ class ShoppingListController extends ChangeNotifier {
           }
           payload['origem'] = updatedItem!.origem.name;
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.updateItem,
             payload: payload,
             timestamp: DateTime.now(),
@@ -1420,7 +1267,7 @@ class ShoppingListController extends ChangeNotifier {
         debugPrint('Erro ao atualizar estado do item no Supabase: $e');
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.updateItem,
             payload: {
               'itemId': itemId,
@@ -1479,7 +1326,7 @@ class ShoppingListController extends ChangeNotifier {
         debugPrint('Erro ao marcar item no Supabase: $e');
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.updateItem,
             payload: {
               'itemId': itemId,
@@ -1501,11 +1348,16 @@ class ShoppingListController extends ChangeNotifier {
   Future<void> restoreItem(ShoppingItem removedItem) async {
     if (_activeListId == null) return;
 
+    final listId = _activeListId!;
+    // No banco, o item removido continua existindo com `removido_em`, então a
+    // restauração cria um registro novo.
     final item = removedItem.copyWith(
+      id: _uuid.v4(),
+      listId: listId,
       categoryId: normalizeCategoryId(removedItem.categoryId),
     );
 
-    _items.removeWhere((existing) => existing.id == item.id);
+    _items.removeWhere((existing) => existing.id == removedItem.id);
     _items.add(item);
     await _updateActiveListTimestamp();
     await _repository.saveItems(_activeListId!, _items);
@@ -1514,47 +1366,7 @@ class ShoppingListController extends ChangeNotifier {
     // Restoring an item can change completion state
     await reorderCategoriesBasedOnCompletion();
 
-    // --- Supabase persist (authenticated users only) ---
-    // Re-insert the item (the previous soft-delete may have already been synced)
-    if (_supabaseListService != null &&
-        _authenticatedUserId != null &&
-        _authenticatedUserId!.isNotEmpty) {
-      try {
-        // Pass categoryId directly - database trigger will handle null assignment
-        final row = await _supabaseListService!.insertItem(
-          listId: item.listId ?? _activeListId!,
-          categoryId: item.categoryId,
-          nome: item.name,
-          quantidadeCompra: item.quantityValue,
-          unidadeCompra: item.quantityUnit,
-          precoCentavos: _toCents(item.priceValue),
-          unidadePreco: item.priceUnit,
-          totalCentavos: _toCents(item.totalValue),
-          completo: item.isChecked,
-          completoEm: item.checkedAt,
-          origem: item.origem.name,
-          ordem: item.ordemDb,
-        );
-        final dbId = row['id'] as String;
-        final idx = _items.indexWhere((i) => i.id == item.id);
-        if (idx != -1) {
-          _items[idx] = _items[idx].copyWith(id: dbId);
-          await _repository.saveItems(_activeListId!, _items);
-          notifyListeners();
-        }
-      } catch (e) {
-        debugPrint('Erro ao restaurar item no Supabase: $e');
-        if (_syncService != null) {
-          final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
-            type: PendingOperationType.createItem,
-            payload: _buildCreateItemPayload(item),
-            timestamp: DateTime.now(),
-          );
-          await _syncService!.enqueue(operation);
-        }
-      }
-    }
+    await _sendNewItem(item, listId);
   }
 
   /// Moves an existing item to another category (or to 'sem-categoria' when null).
@@ -1602,7 +1414,7 @@ class ShoppingListController extends ChangeNotifier {
         debugPrint('Erro ao mover item no Supabase: $e');
         if (_syncService != null) {
           final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
+            id: newOperationId(),
             type: PendingOperationType.updateItem,
             payload: {'itemId': itemId, 'categoryId': newCategoryId},
             timestamp: DateTime.now(),
@@ -1626,11 +1438,10 @@ class ShoppingListController extends ChangeNotifier {
     if (originalIndex == -1) return;
     final original = _items[originalIndex];
 
-    final tempId = _uuid.v4();
-    final now = DateTime.now();
+    final listId = _activeListId!;
 
     final newItem = ShoppingItem.create(
-      id: tempId,
+      id: _uuid.v4(),
       name: original.name,
       quantityValue: original.quantityValue,
       quantityUnit: original.quantityUnit,
@@ -1653,45 +1464,7 @@ class ShoppingListController extends ChangeNotifier {
     // Re-evaluate categories since destination completion may change
     await reorderCategoriesBasedOnCompletion();
 
-    // --- Supabase persist (authenticated users only) ---
-    if (_supabaseListService != null &&
-        _authenticatedUserId != null &&
-        _authenticatedUserId!.isNotEmpty) {
-      try {
-        final row = await _supabaseListService!.insertItem(
-          listId: _activeListId!,
-          categoryId: newItem.categoryId,
-          nome: newItem.name,
-          quantidadeCompra: newItem.quantityValue,
-          unidadeCompra: newItem.quantityUnit,
-          precoCentavos: _toCents(newItem.priceValue),
-          unidadePreco: newItem.priceUnit,
-          totalCentavos: _toCents(newItem.totalValue),
-          completo: false,
-          origem: newItem.origem.name,
-          ordem: newItem.ordemDb,
-        );
-        final dbId = row['id'] as String;
-
-        final idx = _items.indexWhere((i) => i.id == tempId);
-        if (idx != -1) {
-          _items[idx] = _items[idx].copyWith(id: dbId);
-          await _repository.saveItems(_activeListId!, _items);
-          notifyListeners();
-        }
-      } catch (e) {
-        debugPrint('Erro ao copiar item no Supabase: $e');
-        if (_syncService != null) {
-          final operation = PendingOperation(
-            id: 'op-${DateTime.now().millisecondsSinceEpoch}',
-            type: PendingOperationType.createItem,
-            payload: _buildCreateItemPayload(newItem),
-            timestamp: now,
-          );
-          await _syncService!.enqueue(operation);
-        }
-      }
-    }
+    await _sendNewItem(newItem, listId);
   }
 
   // ==================== Utilidades ====================
@@ -1805,15 +1578,17 @@ class ShoppingListController extends ChangeNotifier {
     if (_activeListId == null) return;
     if (_supabaseListService == null) return;
     if (_authenticatedUserId == null || _authenticatedUserId!.isEmpty) return;
-    
+
     try {
       // The database trigger will automatically create the category
       // when needed, but we can ensure it exists proactively.
       // This helps with initial data consistency.
-      
+
       // We trigger the creation by calling a function that ensures the category exists
       // Since we don't have direct SQL access, we rely on the database's automatic handling
-      debugPrint('Database sem-categoria will be auto-created on first item insertion for list $_activeListId');
+      debugPrint(
+        'Database sem-categoria will be auto-created on first item insertion for list $_activeListId',
+      );
     } catch (e) {
       debugPrint('Error ensuring database sem-categoria: $e');
       // Don't throw - this is best-effort initialization
@@ -1823,13 +1598,5 @@ class ShoppingListController extends ChangeNotifier {
   /// Called when initializing a list to ensure database consistency.
   Future<void> _initializeDatabaseCategories() async {
     await _ensureDatabaseSemCategoria();
-  }
-
-  @override
-  void dispose() {
-    _createListSyncSubscription?.cancel();
-    _createCategorySyncSubscription?.cancel();
-    _createItemSyncSubscription?.cancel();
-    super.dispose();
   }
 }

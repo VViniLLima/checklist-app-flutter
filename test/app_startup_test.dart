@@ -67,8 +67,7 @@ class _FakeAuthRepository implements AuthRepository {
 
 class _FakeSupabaseListService implements SupabaseListService {
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw Exception('sem conexão');
+  dynamic noSuchMethod(Invocation invocation) => throw Exception('sem conexão');
 }
 
 void main() {
@@ -111,9 +110,7 @@ void main() {
     tester,
   ) async {
     for (var i = 0; i < 3; i++) {
-      final controller = (await openApp(
-        tester,
-      )).read<ShoppingListController>();
+      final controller = (await openApp(tester)).read<ShoppingListController>();
 
       expect(controller.isLoading, false);
       expect(controller.shoppingLists.single.name, 'Lista de compras 1');
@@ -215,6 +212,6 @@ void main() {
     final controller = (await openApp(tester)).read<ShoppingListController>();
 
     expect(controller.allItems, isEmpty);
-    expect(controller.activeList?.ownerId, 'usuario-1');
+    expect(controller.activeList, isNull);
   });
 }
