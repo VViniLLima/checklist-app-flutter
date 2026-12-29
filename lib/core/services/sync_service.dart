@@ -40,6 +40,7 @@ class SyncService extends ChangeNotifier {
   /// Conta conectada. Só as operações dela são enviadas.
   String? _currentUserId;
 
+  int _changeCount = 0;
   int _pendingCount = 0;
   int _failedCount = 0;
   String? _lastError;
@@ -106,6 +107,13 @@ class SyncService extends ChangeNotifier {
     unawaited(processQueue());
   }
 
+  /// Aumenta a cada alteração colocada na fila. Permite saber se algo mudou
+  /// durante uma leitura da nuvem.
+  int get changeCount => _changeCount;
+
+  /// Se a conta conectada tem alterações que ainda não chegaram ao banco.
+  Future<bool> hasUnsentChanges() async => (await _loadUserQueue()).isNotEmpty;
+
   /// Listas cuja finalização ainda está na fila.
   Future<Set<String?>> queuedFinalizations() async => {
     for (final op in await _loadUserQueue())
@@ -119,6 +127,7 @@ class SyncService extends ChangeNotifier {
   ///
   /// Retorna se há conexão, ou seja, se o envio já pode começar.
   Future<bool> enqueueAll(List<PendingOperation> operations) async {
+    _changeCount++;
     await _queueRepo.transform(
       (queue) => operations.fold(
         queue,
@@ -130,7 +139,7 @@ class SyncService extends ChangeNotifier {
     );
     await _refreshCounts();
 
-    final online = await _isOnline();
+    final online = await isOnline();
     // Durante o intervalo entre tentativas, a nova operação espera junto
     if (online && !(_retryTimer?.isActive ?? false)) unawaited(processQueue());
     return online;
@@ -155,7 +164,7 @@ class SyncService extends ChangeNotifier {
       if (!_isDisposed) notifyListeners();
       do {
         _runAgain = false;
-        if (!await _isOnline() || !await _sendPending()) break;
+        if (!await isOnline() || !await _sendPending()) break;
       } while (_runAgain);
     } finally {
       _processing = null;
@@ -283,7 +292,8 @@ class SyncService extends ChangeNotifier {
         .toList();
   }
 
-  Future<bool> _isOnline() async {
+  /// Se o aparelho tem conexão.
+  Future<bool> isOnline() async {
     final results = await _connectivity.checkConnectivity();
     return results.isNotEmpty && results.last != ConnectivityResult.none;
   }
@@ -564,6 +574,7 @@ class SyncService extends ChangeNotifier {
       nome: nome,
       categoryId: categoryId,
       // Presente e nulo: o item foi movido para "Sem categoria"
+      restore: payload['restaurar'] as bool? ?? false,
       clearCategory: payload.containsKey('categoryId') && categoryId == null,
       quantidadeCompra: quantidadeCompra,
       unidadeCompra: unidadeCompra,

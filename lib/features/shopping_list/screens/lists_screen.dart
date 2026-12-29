@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/shopping_list_controller.dart';
+import '../widgets/cloud_refresh.dart';
 import 'shopping_list_screen.dart';
 
 /// Tela inicial que exibe todas as listas de compras
@@ -23,6 +24,7 @@ class ListsScreen extends StatefulWidget {
 class _ListsScreenState extends State<ListsScreen> {
   final Map<String, Map<String, dynamic>> _listMetadata = {};
   bool _isMetadataLoading = false;
+  int _cloudVersion = 0;
   Offset _tapPosition = Offset.zero;
 
   void _getTapPosition(TapDownDetails details) {
@@ -92,6 +94,14 @@ class _ListsScreenState extends State<ListsScreen> {
 
           final activeLists = controller.activeLists;
 
+          // Os totais guardados valem para os dados anteriores
+          if (_cloudVersion != controller.cloudVersion) {
+            _cloudVersion = controller.cloudVersion;
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _loadAllMetadata(forceRefresh: true),
+            );
+          }
+
           // Trigger metadata load if new lists appear
           if (activeLists.any((l) => !_listMetadata.containsKey(l.id)) &&
               !_isMetadataLoading) {
@@ -113,42 +123,64 @@ class _ListsScreenState extends State<ListsScreen> {
                 ),
               ),
               Expanded(
-                child: activeLists.isEmpty
-                    ? _buildEmptyState(colorScheme, textTheme)
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
-                        itemCount: activeLists.length,
-                        itemBuilder: (context, index) {
-                          final list = activeLists[index];
+                child: CloudRefresh(
+                  child: activeLists.isEmpty
+                      ? LayoutBuilder(
+                          builder: (context, constraints) =>
+                              SingleChildScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                child: SizedBox(
+                                  height: constraints.maxHeight,
+                                  width: constraints.maxWidth,
+                                  child: controller.isRefreshing
+                                      ? const Center(
+                                          child: Text(
+                                            'Buscando suas listas...',
+                                          ),
+                                        )
+                                      : _buildEmptyState(
+                                          colorScheme,
+                                          textTheme,
+                                        ),
+                                ),
+                              ),
+                        )
+                      : ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+                          itemCount: activeLists.length,
+                          itemBuilder: (context, index) {
+                            final list = activeLists[index];
 
-                          // Use live data from controller if this is the active list
-                          final Map<String, dynamic> metadata;
-                          if (list.id == controller.activeListId) {
-                            metadata = {
-                              'totalItems': controller.totalItemsCount,
-                              'checkedItems': controller.checkedItemsCount,
-                              'progress': controller.progressRatio,
-                              'estimatedTotal': controller.estimatedTotal,
-                            };
-                          } else {
-                            metadata =
-                                _listMetadata[list.id] ??
-                                {
-                                  'totalItems': 0,
-                                  'checkedItems': 0,
-                                  'progress': 0.0,
-                                  'estimatedTotal': 0.0,
-                                };
-                          }
+                            // Use live data from controller if this is the active list
+                            final Map<String, dynamic> metadata;
+                            if (list.id == controller.activeListId) {
+                              metadata = {
+                                'totalItems': controller.totalItemsCount,
+                                'checkedItems': controller.checkedItemsCount,
+                                'progress': controller.progressRatio,
+                                'estimatedTotal': controller.estimatedTotal,
+                              };
+                            } else {
+                              metadata =
+                                  _listMetadata[list.id] ??
+                                  {
+                                    'totalItems': 0,
+                                    'checkedItems': 0,
+                                    'progress': 0.0,
+                                    'estimatedTotal': 0.0,
+                                  };
+                            }
 
-                          return _buildListCard(
-                            context,
-                            controller,
-                            list,
-                            metadata,
-                          );
-                        },
-                      ),
+                            return _buildListCard(
+                              context,
+                              controller,
+                              list,
+                              metadata,
+                            );
+                          },
+                        ),
+                ),
               ),
             ],
           );

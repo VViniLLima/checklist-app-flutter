@@ -13,7 +13,7 @@ class AuthController extends ChangeNotifier {
     _repository.authStateChanges.listen((data) {
       _user = data.session?.user;
       notifyListeners();
-    });
+    }, onError: (Object e) => debugPrint('Erro de autenticação: $e'));
   }
 
   User? get user => _user;

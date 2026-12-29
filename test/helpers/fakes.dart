@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:checklist_app/features/shopping_list/data/cloud_account.dart';
 import 'package:checklist_app/features/shopping_list/services/supabase_list_service.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
@@ -75,6 +76,66 @@ class FakeDatabase implements SupabaseListService {
     'P0001',
   );
 
+  /// Data de criação e alteração definida pelo banco, sempre crescente.
+  Map<String, Object?> _created(Map<String, Object?> row) {
+    final now = _now();
+    return row..addAll({'criado_em': now, 'atualizado_em': now});
+  }
+
+  DateTime _clock = DateTime.now().toUtc();
+  String _now() =>
+      (_clock = _clock.add(const Duration(milliseconds: 1))).toIso8601String();
+
+  /// Executado durante a leitura, para simular alterações simultâneas.
+  Future<void> Function()? onFetch;
+  int fetches = 0;
+
+  @override
+  Future<CloudAccount> fetchAccount({bool includeRemoved = false}) async {
+    if (!connectivity.online) throw Exception('sem conexão');
+    fetches++;
+    bool isMine(Object? listId) =>
+        lists[listId]?['usuario_id'] == currentUserId;
+    List<Row> rows(
+      Map<String, Map<String, Object?>> table,
+      Object? Function(String id, Map<String, Object?> row) listId,
+    ) => [
+      for (final MapEntry(key: id, value: row) in table.entries)
+        if (isMine(listId(id, row))) {...row, 'id': id},
+    ];
+
+    final account = CloudAccount.fromRows(
+      lists: rows(lists, (id, _) => id),
+      categories: rows(categories, (_, row) => row['lista_id']),
+      items: [
+        for (final row in rows(items, (_, row) => row['lista_id']))
+          if (includeRemoved || row['removido'] != true)
+            {
+              ...row,
+              'removido_em': row['removido'] == true ? _now() : null,
+              'quantidade_compra': row['quantidade'],
+              'unidade_compra': row['unidade'],
+              'preco_base_centavos': row['preco'],
+              'valor_total_centavos': row['total'],
+            },
+      ],
+      history: [
+        for (final MapEntry(key: listId, value: row) in history.entries)
+          if (isMine(listId))
+            {
+              'lista_id': listId,
+              'local_compra': row['local'],
+              'data_compra': (row['data']! as DateTime)
+                  .toIso8601String()
+                  .substring(0, 10),
+              'valor_total_centavos': row['valor'],
+            },
+      ],
+    );
+    await onFetch?.call();
+    return account;
+  }
+
   void _begin() {
     requests++;
     if (!connectivity.online) throw Exception('sem conexão');
@@ -110,12 +171,13 @@ class FakeDatabase implements SupabaseListService {
     );
     lists.putIfAbsent(
       id,
-      () => {
+      () => _created({
         'usuario_id': userId,
         'nome': name,
         'origem': origem,
         'favorita': favorita,
-      },
+        'status': 'ativa',
+      }),
     );
     _end();
   }
@@ -140,12 +202,13 @@ class FakeDatabase implements SupabaseListService {
     );
     categories.putIfAbsent(
       id,
-      () => {
+      () => _created({
         'lista_id': listId,
         'nome': name,
         'cor_hex': corHex,
         'ordem': ordem,
-      },
+        'colapsada': colapsada,
+      }),
     );
     _end();
   }
@@ -185,15 +248,22 @@ class FakeDatabase implements SupabaseListService {
     );
     items.putIfAbsent(
       id,
-      () => _withTotal({
-        'lista_id': listId,
-        'categoria_id': categoryId,
-        'nome': nome,
-        'completo': completo,
-        'quantidade': quantidadeCompra,
-        'preco': precoCentavos,
-        'fator': fatorConversao,
-      }),
+      () => _created(
+        _withTotal({
+          'lista_id': listId,
+          'categoria_id': categoryId,
+          'nome': nome,
+          'completo': completo,
+          'completo_em': completoEm?.toIso8601String(),
+          'quantidade': quantidadeCompra,
+          'unidade': unidadeCompra,
+          'preco': precoCentavos,
+          'unidade_preco': unidadePreco,
+          'fator': fatorConversao,
+          'origem': origem,
+          'ordem': ordem,
+        }),
+      ),
     );
     _end();
   }
@@ -204,6 +274,7 @@ class FakeDatabase implements SupabaseListService {
     String? nome,
     String? categoryId,
     bool clearCategory = false,
+    bool restore = false,
     double? quantidadeCompra,
     String? unidadeCompra,
     int? precoCentavos,
@@ -223,6 +294,13 @@ class FakeDatabase implements SupabaseListService {
       item.addAll({
         'nome': ?nome,
         'completo': ?completo,
+        'completo_em': completoEm?.toIso8601String(),
+        'unidade': ?unidadeCompra,
+        'unidade_preco': ?unidadePreco,
+        'origem': ?origem,
+        'ordem': ?ordem,
+        if (restore) 'removido': false,
+        'atualizado_em': _now(),
         'quantidade': ?quantidadeCompra,
         'preco': ?precoCentavos,
         'fator': ?fatorConversao,
@@ -293,6 +371,16 @@ class FakeDatabase implements SupabaseListService {
   Future<void> updateCategoryColor(String categoryId, String corHex) async {
     _begin();
     categories[categoryId]?['cor_hex'] = corHex;
+    _end();
+  }
+
+  @override
+  Future<void> updateCategoryCollapsed(
+    String categoryId,
+    bool colapsada,
+  ) async {
+    _begin();
+    categories[categoryId]?['colapsada'] = colapsada;
     _end();
   }
 

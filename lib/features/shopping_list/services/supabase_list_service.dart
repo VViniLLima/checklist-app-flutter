@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../data/cloud_account.dart';
+
 /// Service responsible for persisting shopping lists in the Supabase database.
 ///
 /// Handles the `public.listas_do_usuario` table for authenticated users.
@@ -222,13 +224,15 @@ class SupabaseListService {
   /// Updates mutable fields of an item in `public.itens_da_lista`.
   ///
   /// Only non-null parameters are included in the update payload. Use
-  /// [clearCategory] to leave the item without a category.
+  /// [clearCategory] to leave the item without a category and [restore] to undo
+  /// its removal.
   /// Throws a [PostgrestException] or [Exception] on failure.
   Future<void> updateItem({
     required String itemId,
     String? nome,
     String? categoryId,
     bool clearCategory = false,
+    bool restore = false,
     double? quantidadeCompra,
     String? unidadeCompra,
     int? precoCentavos,
@@ -244,6 +248,7 @@ class SupabaseListService {
     final now = DateTime.now().toUtc();
     final payload = <String, dynamic>{'atualizado_em': now.toIso8601String()};
 
+    if (restore) payload['removido_em'] = null;
     if (nome != null) payload['nome'] = nome;
     if (categoryId != null || clearCategory) {
       payload['categoria_id'] = categoryId;
@@ -316,6 +321,58 @@ class SupabaseListService {
         .select('lista_id')
         .inFilter('lista_id', listIds);
     return {for (final row in rows) row['lista_id'] as String};
+  }
+
+  /// Lê todas as listas da conta conectada, com categorias, itens e compras.
+  ///
+  /// Use [includeRemoved] para saber também quais itens foram removidos.
+  Future<CloudAccount> fetchAccount({bool includeRemoved = false}) async {
+    final (lists, categories, items, history) = await (
+      _fetchAll(
+        'listas_do_usuario',
+        (query) => query.neq('status', 'arquivada'),
+        orderBy: 'criado_em',
+      ),
+      _fetchAll('categorias_da_lista', (query) => query),
+      _fetchAll(
+        'itens_da_lista',
+        (query) => includeRemoved ? query : query.isFilter('removido_em', null),
+      ),
+      _fetchAll(
+        'historico_de_listas',
+        (query) => query,
+        columns:
+            'id, lista_id, local_compra, data_compra, valor_total_centavos',
+      ),
+    ).wait;
+    return CloudAccount.fromRows(
+      lists: lists,
+      categories: categories,
+      items: items,
+      history: history,
+    );
+  }
+
+  /// Lê todas as linhas, em páginas: o servidor limita as linhas por resposta.
+  Future<List<Row>> _fetchAll(
+    String table,
+    PostgrestFilterBuilder<PostgrestList> Function(
+      PostgrestFilterBuilder<PostgrestList> query,
+    )
+    filter, {
+    String columns = '*',
+    String orderBy = 'id',
+  }) async {
+    const pageSize = 1000;
+    final rows = <Row>[];
+    while (true) {
+      final page = await filter(_client.from(table).select(columns))
+          .order(orderBy, ascending: true)
+          .order('id', ascending: true)
+          .range(rows.length, rows.length + pageSize - 1);
+      if (page.isEmpty) return rows;
+      rows.addAll(page);
+    }
   }
 
   /// Gets the sem-categoria category ID for a specific list.

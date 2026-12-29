@@ -868,6 +868,7 @@ class MockSupabaseListService {
     String? nome,
     String? categoryId,
     bool clearCategory = false,
+    bool restore = false,
     double? quantidadeCompra,
     String? unidadeCompra,
     int? precoCentavos,

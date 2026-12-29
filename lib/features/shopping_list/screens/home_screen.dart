@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../auth/widgets/user_avatar_widget.dart';
 import '../state/shopping_list_controller.dart';
+import '../widgets/cloud_refresh.dart';
 import 'shopping_list_screen.dart';
 
 /// Tela inicial que exibe todas as listas de compras
@@ -28,6 +29,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final Map<String, Map<String, dynamic>> _listMetadata = {};
   bool _isMetadataLoading = false;
+  int _cloudVersion = 0;
   Offset _tapPosition = Offset.zero;
 
   void _getTapPosition(TapDownDetails details) {
@@ -99,6 +101,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
           final activeLists = controller.activeLists;
 
+          // Os totais guardados valem para os dados anteriores
+          if (_cloudVersion != controller.cloudVersion) {
+            _cloudVersion = controller.cloudVersion;
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _loadAllMetadata(forceRefresh: true),
+            );
+          }
+
           // Trigger metadata load if new lists appear
           if (activeLists.any((l) => !_listMetadata.containsKey(l.id)) &&
               !_isMetadataLoading) {
@@ -129,95 +139,102 @@ class _HomeScreenState extends State<HomeScreen> {
 
           return SafeArea(
             bottom: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 120),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 1. Dashboard Card
-                  _buildDashboardCard(
-                    context,
-                    controller,
-                    colorScheme,
-                    textTheme,
-                  ),
+            child: CloudRefresh(
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 120),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 1. Dashboard Card
+                    _buildDashboardCard(
+                      context,
+                      controller,
+                      colorScheme,
+                      textTheme,
+                    ),
 
-                  // 3. Favoritas
-                  if (favoriteLists.isNotEmpty) ...[
-                    _buildSectionHeader(context, 'Favoritas'),
-                    SizedBox(
-                      height: 155,
-                      child: ListView.builder(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 16,
+                    // 3. Favoritas
+                    if (favoriteLists.isNotEmpty) ...[
+                      _buildSectionHeader(context, 'Favoritas'),
+                      SizedBox(
+                        height: 155,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 16,
+                          ),
+                          scrollDirection: Axis.horizontal,
+                          itemCount: favoriteLists.length,
+                          itemBuilder: (context, index) {
+                            final list = favoriteLists[index];
+                            final metadata = _getMetadataFor(list, controller);
+                            return Container(
+                              width: 200,
+                              margin: const EdgeInsets.only(right: 16),
+                              child: _buildListCard(context, list, metadata),
+                            );
+                          },
                         ),
-                        scrollDirection: Axis.horizontal,
-                        itemCount: favoriteLists.length,
-                        itemBuilder: (context, index) {
-                          final list = favoriteLists[index];
-                          final metadata = _getMetadataFor(list, controller);
-                          return Container(
-                            width: 200,
-                            margin: const EdgeInsets.only(right: 16),
-                            child: _buildListCard(context, list, metadata),
-                          );
-                        },
                       ),
-                    ),
-                  ],
+                    ],
 
-                  // 4. Incompletas
-                  _buildSectionHeader(context, 'Listas incompletas'),
-                  if (incompleteLists.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: Text('Nenhuma lista incompleta'),
-                    )
-                  else
-                    SizedBox(
-                      height: 130,
-                      child: ListView.builder(
+                    // 4. Incompletas
+                    _buildSectionHeader(context, 'Listas incompletas'),
+                    if (incompleteLists.isEmpty)
+                      Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        scrollDirection: Axis.horizontal,
-                        itemCount: incompleteLists.length,
-                        itemBuilder: (context, index) {
-                          final list = incompleteLists[index];
-                          final metadata = _getMetadataFor(list, controller);
-                          return Container(
-                            width: 200,
-                            margin: const EdgeInsets.only(right: 16),
-                            child: _buildListCard(context, list, metadata),
-                          );
-                        },
+                        child: Text(
+                          controller.isRefreshing
+                              ? 'Buscando suas listas...'
+                              : 'Nenhuma lista incompleta',
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        height: 130,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          scrollDirection: Axis.horizontal,
+                          itemCount: incompleteLists.length,
+                          itemBuilder: (context, index) {
+                            final list = incompleteLists[index];
+                            final metadata = _getMetadataFor(list, controller);
+                            return Container(
+                              width: 200,
+                              margin: const EdgeInsets.only(right: 16),
+                              child: _buildListCard(context, list, metadata),
+                            );
+                          },
+                        ),
                       ),
-                    ),
 
-                  // 5. Completas
-                  if (completeLists.isNotEmpty) ...[
-                    _buildSectionHeader(context, 'Listas completas'),
-                    SizedBox(
-                      height: 130,
-                      child: ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        scrollDirection: Axis.horizontal,
-                        itemCount: completeLists.length,
-                        itemBuilder: (context, index) {
-                          final list = completeLists[index];
-                          final metadata = _getMetadataFor(list, controller);
-                          return Container(
-                            width: 200,
-                            margin: const EdgeInsets.only(right: 16),
-                            child: _buildListCard(context, list, metadata),
-                          );
-                        },
+                    // 5. Completas
+                    if (completeLists.isNotEmpty) ...[
+                      _buildSectionHeader(context, 'Listas completas'),
+                      SizedBox(
+                        height: 130,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          scrollDirection: Axis.horizontal,
+                          itemCount: completeLists.length,
+                          itemBuilder: (context, index) {
+                            final list = completeLists[index];
+                            final metadata = _getMetadataFor(list, controller);
+                            return Container(
+                              width: 200,
+                              margin: const EdgeInsets.only(right: 16),
+                              child: _buildListCard(context, list, metadata),
+                            );
+                          },
+                        ),
                       ),
-                    ),
+                    ],
+
+                    // 6. Upload Section
+                    _buildUploadSection(context),
                   ],
-
-                  // 6. Upload Section
-                  _buildUploadSection(context),
-                ],
+                ),
               ),
             ),
           );

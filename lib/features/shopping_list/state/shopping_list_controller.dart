@@ -5,11 +5,13 @@ import '../models/category.dart' as models;
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../models/pending_operation.dart';
+import '../data/cloud_account.dart';
 import '../data/list_content_copy.dart';
 import '../data/shopping_repository.dart';
 import '../../../core/services/user_identity_service.dart';
 import '../../../core/services/sync_service.dart';
 import '../services/supabase_list_service.dart';
+import '../services/cloud_reconciliation.dart';
 import '../services/sync_operations.dart';
 
 const _uuid = Uuid();
@@ -36,6 +38,19 @@ class AddCategoryResult {
   final bool wasQueuedForSync;
 
   const AddCategoryResult({required this.id, required this.wasQueuedForSync});
+}
+
+/// Resultado de [ShoppingListController.refreshFromCloud].
+enum CloudRefreshResult {
+  updated,
+
+  /// Sem usuário autenticado.
+  signedOut,
+  offline,
+
+  /// Há alterações deste aparelho que ainda não chegaram à nuvem.
+  pending,
+  failed,
 }
 
 /// Controller principal que gerencia o estado da lista de compras
@@ -113,6 +128,161 @@ class ShoppingListController extends ChangeNotifier {
             ? op
             : op.copyWith(payload: {...op.payload, 'listId': listId}),
     ]);
+  }
+
+  // ==================== Leitura da nuvem ====================
+
+  Future<CloudRefreshResult>? _refreshing;
+  int _cloudVersion = 0;
+
+  /// Se as listas estão sendo buscadas na nuvem.
+  bool get isRefreshing => _refreshing != null;
+
+  /// Aumenta quando os dados do aparelho são substituídos pelos da nuvem.
+  /// Telas que guardam totais devem recalculá-los.
+  int get cloudVersion => _cloudVersion;
+
+  /// Atualiza as listas do aparelho com as da nuvem.
+  ///
+  /// Só substitui os dados quando tudo o que foi feito aqui já chegou ao banco
+  /// e nada mudou durante a leitura. Assim, uma alteração local nunca é
+  /// trocada por uma versão antiga.
+  Future<CloudRefreshResult> refreshFromCloud() {
+    if (_refreshing case final current?) return current;
+    if (!_isCloudEnabled || _syncService == null) {
+      return Future.value(CloudRefreshResult.signedOut);
+    }
+    return _refreshing = _refreshFromCloud();
+  }
+
+  Future<CloudRefreshResult> _refreshFromCloud() async {
+    // Garante que `_refreshing` já foi definido ao terminar
+    await _pendingLoad;
+    notifyListeners();
+    try {
+      for (var attempt = 0; attempt < 4; attempt++) {
+        final result = await _tryRefresh();
+        if (result != null) return result;
+      }
+      return CloudRefreshResult.pending;
+    } catch (e) {
+      debugPrint('Erro ao ler as listas da nuvem: $e');
+      return CloudRefreshResult.failed;
+    } finally {
+      _refreshing = null;
+      notifyListeners();
+    }
+  }
+
+  /// Retorna nulo se algo mudou no meio do caminho e é preciso repetir.
+  Future<CloudRefreshResult?> _tryRefresh() async {
+    final sync = _syncService!;
+    final service = _supabaseListService;
+    final userId = _authenticatedUserId;
+    if (!_isCloudEnabled || service == null || userId == null) {
+      return CloudRefreshResult.signedOut;
+    }
+    await _pendingLoad;
+
+    if (!await sync.isOnline()) return CloudRefreshResult.offline;
+    // Sem isto, compras que só existem no aparelho seriam apagadas
+    if (!await _sendMissingHistory()) return CloudRefreshResult.failed;
+    await sync.processQueue();
+
+    final changeCount = sync.changeCount;
+    if (await sync.hasUnsentChanges()) return CloudRefreshResult.pending;
+
+    final lists = List.of(_shoppingLists);
+    final categories = List.of(_categories);
+    final items = List.of(_items);
+    final contents = {
+      for (final list in lists)
+        list.id: (
+          categories: await _repository.loadCategories(list.id),
+          items: await _repository.loadItems(list.id),
+        ),
+    };
+
+    final reconciledKey = 'cloud_reconciled_$userId';
+    final isReconciled = _repository.prefs.getBool(reconciledKey) ?? false;
+    final cloud = await service
+        .fetchAccount(includeRemoved: !isReconciled)
+        .timeout(const Duration(seconds: 30));
+
+    bool hasChanged() =>
+        sync.changeCount != changeCount ||
+        _authenticatedUserId != userId ||
+        _loadedOwnerId != userId ||
+        !listEquals(_shoppingLists, lists) ||
+        !listEquals(_categories, categories) ||
+        !listEquals(_items, items);
+    if (hasChanged()) return null;
+
+    if (!isReconciled) {
+      await _repository.backup('backup_before_cloud_read_$userId');
+      if (hasChanged()) return null;
+      final operations = reconcileOperations(
+        lists: lists,
+        contents: contents,
+        cloud: cloud,
+        userId: userId,
+      );
+      await sync.enqueueAll(operations);
+      await _repository.prefs.setBool(reconciledKey, true);
+      // Lê de novo depois que as correções chegarem ao banco
+      return null;
+    }
+
+    await _applyCloud(cloud, userId, lists, contents);
+    return CloudRefreshResult.updated;
+  }
+
+  /// Substitui os dados do aparelho. Até o `await` final tudo é síncrono, para
+  /// que nenhuma alteração do usuário ocorra no meio.
+  Future<void> _applyCloud(
+    CloudAccount cloud,
+    String userId,
+    List<ShoppingList> localLists,
+    Map<String, ListContent> localContents,
+  ) {
+    final previous = {for (final list in localLists) list.id: list};
+    final lists = [
+      for (final list in cloud.lists)
+        switch (previous[list.id]) {
+          final local? when local.lastModifiedAt.isAfter(list.lastModifiedAt) =>
+            list.copyWith(lastModifiedAt: local.lastModifiedAt),
+          _ => list,
+        },
+    ];
+
+    // "Sem categoria" só existe no aparelho
+    final contents = {
+      for (final MapEntry(key: id, value: content) in cloud.contents.entries)
+        id: (
+          categories: [
+            localContents[id]?.categories
+                    .where((c) => c.id == semCategoriaId)
+                    .firstOrNull ??
+                models.Category(id: semCategoriaId, name: 'Sem categoria'),
+            ...content.categories,
+          ],
+          items: content.items,
+        ),
+    };
+
+    _shoppingLists = lists;
+    // Se a lista aberta foi excluída em outro aparelho, nenhuma fica ativa, para
+    // que o usuário não altere outra lista sem perceber
+    _activeListId ??= lists.firstOrNull?.id;
+    final active = contents[_activeListId];
+    if (active == null) _activeListId = null;
+    _categories = List.of(active?.categories ?? const []);
+    _items = List.of(active?.items ?? const []);
+    _cloudVersion++;
+
+    final saving = _repository.replaceOwnerData(userId, lists, contents);
+    notifyListeners();
+    return saving;
   }
 
   // ==================== Getters ====================
@@ -260,7 +430,7 @@ class ShoppingListController extends ChangeNotifier {
 
     _isLoading = false;
     notifyListeners();
-    unawaited(_sendMissingHistory());
+    unawaited(refreshFromCloud());
   }
 
   /// Garante que a lista ativa pertence ao owner atual e carrega seus dados
@@ -301,7 +471,7 @@ class ShoppingListController extends ChangeNotifier {
 
     _isLoading = false;
     notifyListeners();
-    unawaited(_sendMissingHistory());
+    unawaited(refreshFromCloud());
   }
 
   /// Carrega dados de uma lista específica
@@ -508,12 +678,14 @@ class ShoppingListController extends ChangeNotifier {
 
   /// Envia compras finalizadas em versões anteriores que não chegaram ao
   /// histórico da nuvem. Executa uma única vez por conta.
-  Future<void> _sendMissingHistory() async {
+  ///
+  /// Retorna se a conferência já foi feita.
+  Future<bool> _sendMissingHistory() async {
     final syncService = _syncService;
-    if (!_isCloudEnabled || syncService == null) return;
+    if (!_isCloudEnabled || syncService == null) return false;
     final userId = _authenticatedUserId!;
     final doneKey = 'history_uploaded_$userId';
-    if (_repository.prefs.getBool(doneKey) ?? false) return;
+    if (_repository.prefs.getBool(doneKey) ?? false) return true;
 
     try {
       // As finalizadas nesta versão já estão na fila ou no histórico
@@ -540,13 +712,15 @@ class ShoppingListController extends ChangeNotifier {
               finalizeListOperation(list),
             ],
         ];
-        if (userId != _authenticatedUserId) return;
+        if (userId != _authenticatedUserId) return false;
         await syncService.enqueueAll(operations);
       }
       await _repository.prefs.setBool(doneKey, true);
+      return true;
     } catch (e) {
       // Sem conexão: tenta de novo na próxima abertura
       debugPrint('Erro ao conferir o histórico na nuvem: $e');
+      return false;
     }
   }
 

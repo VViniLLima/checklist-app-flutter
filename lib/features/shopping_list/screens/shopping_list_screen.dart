@@ -5,6 +5,7 @@ import 'package:checklist_app/main.dart';
 import '../state/shopping_list_controller.dart';
 import 'finalize_list_screen.dart';
 import '../widgets/category_section.dart';
+import '../widgets/cloud_refresh.dart';
 import '../widgets/shopping_list_summary_card.dart';
 import '../widgets/quantity_stepper.dart';
 import '../models/shopping_item.dart';
@@ -130,135 +131,37 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                         onBack: () => Navigator.of(context).pop(),
                       ),
                       Expanded(
-                        child: CustomScrollView(
-                          slivers: [
-                            SliverPadding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              sliver: SliverList(
-                                delegate: SliverChildListDelegate([
-                                  CategorySection(
-                                    key: _categoryKeys.putIfAbsent(
-                                      'sem-categoria',
-                                      () => GlobalKey(),
-                                    ),
-                                    category: controller.semCategoria,
-                                    items: controller.getItemsByCategory(
-                                      'sem-categoria',
-                                    ),
-                                    isCollapsed: controller.isCategoryCollapsed(
-                                      'sem-categoria',
-                                    ),
-                                    onToggleCollapse: () =>
-                                        controller.toggleCategoryCollapse(
-                                          'sem-categoria',
-                                        ),
-                                    onAddItem: () => _showItemEditorBottomSheet(
-                                      context,
-                                      categoryId: 'sem-categoria',
-                                    ),
-                                    onEditCategory: () {},
-                                    onToggleItemCheck:
-                                        controller.toggleItemCheck,
-                                    onEditItem: (itemId) =>
-                                        _showItemEditorBottomSheet(
-                                          context,
-                                          itemId: itemId,
-                                        ),
-                                    onDeleteItem: (itemId) => _confirmDelete(
-                                      context,
-                                      'Deseja remover este item?',
-                                      () {
-                                        final item = controller.allItems
-                                            .firstWhere((i) => i.id == itemId);
-                                        _performDeleteWithSnackBar(
-                                          context,
-                                          controller,
-                                          item,
-                                        );
-                                      },
-                                    ),
-                                    onSwipeComplete: (item) =>
-                                        controller.markItemChecked(item.id),
-                                    onSwipeDelete: (item) => _handleSwipeDelete(
-                                      context,
-                                      controller,
-                                      item,
-                                    ),
-                                    onMoveItem: (itemId) => _showCategoryPicker(
-                                      context,
-                                      (catId) async {
-                                        await controller.moveItemToCategory(
-                                          itemId,
-                                          catId,
-                                        );
-                                      },
-                                    ),
-                                    onCopyItem: (itemId) => _showCategoryPicker(
-                                      context,
-                                      (catId) async {
-                                        await controller.copyItemToCategory(
-                                          itemId,
-                                          catId,
-                                        );
-                                      },
-                                    ),
-                                    itemKeys: _itemKeys,
-                                    highlightedItemId: _highlightedItemId,
-                                    highlightedCategoryId:
-                                        _highlightedCategoryId,
-                                  ),
-                                ]),
-                              ),
-                            ),
-                            SliverPadding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              sliver: SliverReorderableList(
-                                itemCount: controller.categories.length,
-                                onReorder: (oldIndex, newIndex) {
-                                  controller.reorderCategories(
-                                    oldIndex,
-                                    newIndex,
-                                  );
-                                },
-                                itemBuilder: (context, index) {
-                                  final category = controller.categories[index];
-                                  final items = controller.getItemsByCategory(
-                                    category.id,
-                                  );
-                                  final isCollapsed = controller
-                                      .isCategoryCollapsed(category.id);
-
-                                  final isCompleted = controller
-                                      .isCategoryCompleted(category.id);
-
-                                  return Material(
-                                    key: ValueKey(category.id),
-                                    color: Colors.transparent,
-                                    child: CategorySection(
+                        child: CloudRefresh(
+                          child: CustomScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            slivers: [
+                              SliverPadding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                sliver: SliverList(
+                                  delegate: SliverChildListDelegate([
+                                    CategorySection(
                                       key: _categoryKeys.putIfAbsent(
-                                        category.id,
+                                        'sem-categoria',
                                         () => GlobalKey(),
                                       ),
-                                      category: category,
-                                      items: items,
-                                      isCollapsed: isCollapsed,
-                                      onToggleCollapse: () => controller
-                                          .toggleCategoryCollapse(category.id),
+                                      category: controller.semCategoria,
+                                      items: controller.getItemsByCategory(
+                                        'sem-categoria',
+                                      ),
+                                      isCollapsed: controller
+                                          .isCategoryCollapsed('sem-categoria'),
+                                      onToggleCollapse: () =>
+                                          controller.toggleCategoryCollapse(
+                                            'sem-categoria',
+                                          ),
                                       onAddItem: () =>
                                           _showItemEditorBottomSheet(
                                             context,
-                                            categoryId: category.id,
+                                            categoryId: 'sem-categoria',
                                           ),
-                                      onEditCategory: () =>
-                                          _showEditCategoryDialog(
-                                            context,
-                                            category.id,
-                                            category.name,
-                                          ),
+                                      onEditCategory: () {},
                                       onToggleItemCheck:
                                           controller.toggleItemCheck,
                                       onEditItem: (itemId) =>
@@ -307,78 +210,188 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                               catId,
                                             );
                                           }),
-                                      showDragHandle: !isCompleted,
-                                      headerWrapper: !isCompleted
-                                          ? (header) =>
-                                                ReorderableDelayedDragStartListener(
-                                                  index: index,
-                                                  child: header,
-                                                )
-                                          : null,
                                       itemKeys: _itemKeys,
                                       highlightedItemId: _highlightedItemId,
                                       highlightedCategoryId:
                                           _highlightedCategoryId,
                                     ),
-                                  );
-                                },
-                              ),
-                            ),
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  24,
-                                  16,
-                                  120,
+                                  ]),
                                 ),
-                                child: ElevatedButton.icon(
-                                  onPressed: controller.checkedItemsCount > 0
-                                      ? () {
-                                          Navigator.of(context).push(
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  const FinalizeListScreen(),
+                              ),
+                              SliverPadding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                sliver: SliverReorderableList(
+                                  itemCount: controller.categories.length,
+                                  onReorder: (oldIndex, newIndex) {
+                                    controller.reorderCategories(
+                                      oldIndex,
+                                      newIndex,
+                                    );
+                                  },
+                                  itemBuilder: (context, index) {
+                                    final category =
+                                        controller.categories[index];
+                                    final items = controller.getItemsByCategory(
+                                      category.id,
+                                    );
+                                    final isCollapsed = controller
+                                        .isCategoryCollapsed(category.id);
+
+                                    final isCompleted = controller
+                                        .isCategoryCompleted(category.id);
+
+                                    return Material(
+                                      key: ValueKey(category.id),
+                                      color: Colors.transparent,
+                                      child: CategorySection(
+                                        key: _categoryKeys.putIfAbsent(
+                                          category.id,
+                                          () => GlobalKey(),
+                                        ),
+                                        category: category,
+                                        items: items,
+                                        isCollapsed: isCollapsed,
+                                        onToggleCollapse: () =>
+                                            controller.toggleCategoryCollapse(
+                                              category.id,
                                             ),
-                                          );
-                                        }
-                                      : null,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: colorScheme
-                                        .secondary, // Accent Turquoise for CTA
-                                    foregroundColor:
-                                        theme.brightness == Brightness.light
-                                        ? Colors.white
-                                        : colorScheme.onSecondary,
-                                    disabledBackgroundColor: colorScheme
-                                        .onSurface
-                                        .withOpacity(0.05),
-                                    disabledForegroundColor: colorScheme
-                                        .onSurface
-                                        .withOpacity(0.38),
-                                    minimumSize: const Size(
-                                      double.infinity,
-                                      56,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(30),
-                                    ),
-                                    elevation: 4,
+                                        onAddItem: () =>
+                                            _showItemEditorBottomSheet(
+                                              context,
+                                              categoryId: category.id,
+                                            ),
+                                        onEditCategory: () =>
+                                            _showEditCategoryDialog(
+                                              context,
+                                              category.id,
+                                              category.name,
+                                            ),
+                                        onToggleItemCheck:
+                                            controller.toggleItemCheck,
+                                        onEditItem: (itemId) =>
+                                            _showItemEditorBottomSheet(
+                                              context,
+                                              itemId: itemId,
+                                            ),
+                                        onDeleteItem: (itemId) =>
+                                            _confirmDelete(
+                                              context,
+                                              'Deseja remover este item?',
+                                              () {
+                                                final item = controller.allItems
+                                                    .firstWhere(
+                                                      (i) => i.id == itemId,
+                                                    );
+                                                _performDeleteWithSnackBar(
+                                                  context,
+                                                  controller,
+                                                  item,
+                                                );
+                                              },
+                                            ),
+                                        onSwipeComplete: (item) =>
+                                            controller.markItemChecked(item.id),
+                                        onSwipeDelete: (item) =>
+                                            _handleSwipeDelete(
+                                              context,
+                                              controller,
+                                              item,
+                                            ),
+                                        onMoveItem: (itemId) =>
+                                            _showCategoryPicker(context, (
+                                              catId,
+                                            ) async {
+                                              await controller
+                                                  .moveItemToCategory(
+                                                    itemId,
+                                                    catId,
+                                                  );
+                                            }),
+                                        onCopyItem: (itemId) =>
+                                            _showCategoryPicker(context, (
+                                              catId,
+                                            ) async {
+                                              await controller
+                                                  .copyItemToCategory(
+                                                    itemId,
+                                                    catId,
+                                                  );
+                                            }),
+                                        showDragHandle: !isCompleted,
+                                        headerWrapper: !isCompleted
+                                            ? (header) =>
+                                                  ReorderableDelayedDragStartListener(
+                                                    index: index,
+                                                    child: header,
+                                                  )
+                                            : null,
+                                        itemKeys: _itemKeys,
+                                        highlightedItemId: _highlightedItemId,
+                                        highlightedCategoryId:
+                                            _highlightedCategoryId,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    24,
+                                    16,
+                                    120,
                                   ),
-                                  label: const Text(
-                                    'Finalizar lista',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
+                                  child: ElevatedButton.icon(
+                                    onPressed: controller.checkedItemsCount > 0
+                                        ? () {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (context) =>
+                                                    const FinalizeListScreen(),
+                                              ),
+                                            );
+                                          }
+                                        : null,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: colorScheme
+                                          .secondary, // Accent Turquoise for CTA
+                                      foregroundColor:
+                                          theme.brightness == Brightness.light
+                                          ? Colors.white
+                                          : colorScheme.onSecondary,
+                                      disabledBackgroundColor: colorScheme
+                                          .onSurface
+                                          .withOpacity(0.05),
+                                      disabledForegroundColor: colorScheme
+                                          .onSurface
+                                          .withOpacity(0.38),
+                                      minimumSize: const Size(
+                                        double.infinity,
+                                        56,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(30),
+                                      ),
+                                      elevation: 4,
                                     ),
-                                  ),
-                                  icon: const Icon(
-                                    Icons.check_circle_outline_rounded,
+                                    label: const Text(
+                                      'Finalizar lista',
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.check_circle_outline_rounded,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],

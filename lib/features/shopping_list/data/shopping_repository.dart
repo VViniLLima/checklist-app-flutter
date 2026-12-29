@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../models/category.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
+import 'list_content_copy.dart';
 
 /// Repositório responsável por persistir e recuperar dados da lista de compras
 ///
@@ -60,6 +61,50 @@ class ShoppingRepository {
     );
   }
 
+  /// Substitui todas as listas de um owner e o conteúdo delas.
+  ///
+  /// As gravações começam todas antes do primeiro `await`: quem ler ou gravar
+  /// em seguida já encontra os dados novos.
+  Future<void> replaceOwnerData(
+    String ownerId,
+    List<ShoppingList> lists,
+    Map<String, ListContent> contents,
+  ) {
+    final all = _readAllShoppingLists();
+    final newIds = {for (final list in lists) list.id};
+    final removedIds = [
+      for (final list in all)
+        if (list.ownerId == ownerId && !newIds.contains(list.id)) list.id,
+    ];
+    return Future.wait([
+      for (final MapEntry(key: listId, value: content) in contents.entries) ...[
+        saveCategories(listId, content.categories),
+        saveItems(listId, content.items),
+      ],
+      replaceAllShoppingLists([
+        for (final list in all)
+          if (list.ownerId != ownerId) list,
+        ...lists,
+      ]),
+      for (final id in removedIds) ...[
+        _prefs.remove('${_categoriesKey}_$id'),
+        _prefs.remove('${_itemsKey}_$id'),
+      ],
+    ]);
+  }
+
+  /// Guarda uma cópia dos dados do aparelho, se ainda não houver uma em [key].
+  Future<void> backup(String key) async {
+    if (_prefs.containsKey(key)) return;
+    await _prefs.setString(
+      key,
+      jsonEncode({
+        for (final k in _prefs.getKeys())
+          if (k.startsWith('shopping_')) k: _prefs.get(k),
+      }),
+    );
+  }
+
   /// Carrega lista de listas de compras filtrada por owner
   Future<List<ShoppingList>> loadShoppingLists(String ownerId) async {
     final allLists = await loadAllShoppingListsRaw();
@@ -71,7 +116,10 @@ class ShoppingRepository {
   /// Versões anteriores salvavam a lista padrão repetida, com o mesmo ID e o
   /// mesmo conteúdo. Mantém só a primeira de cada dono, que é a que recebia as
   /// alterações do usuário.
-  Future<List<ShoppingList>> loadAllShoppingListsRaw() async {
+  Future<List<ShoppingList>> loadAllShoppingListsRaw() async =>
+      _readAllShoppingLists();
+
+  List<ShoppingList> _readAllShoppingLists() {
     final jsonString = _prefs.getString(_listsKey);
     if (jsonString == null || jsonString.isEmpty) {
       return [];

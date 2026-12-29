@@ -21,7 +21,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **2.3** | Fila que não perde alterações | B5 | G | ✅ |
 | **2.4** | Envio completo das alterações | B6, B12, B13 e dados só locais | M | ✅ |
 | **2.5** | Finalização confiável | B7 | M | ✅ |
-| **3.1** | Leitura das listas da nuvem | Outro aparelho vazio | G | ⬜ |
+| **3.1** | Leitura das listas da nuvem | Outro aparelho vazio | G | ✅ |
 | **3.2** | Combinação de alterações entre aparelhos | Conflitos | G | ⬜ |
 | **3.3** | Listas de visitante levadas para a conta | Listas "somem" no login | M | ⬜ |
 | **3.4** | Status da sincronização na tela | Falhas invisíveis | P | ⬜ |
@@ -154,6 +154,11 @@ O que o esquema mostrou:
 - **Antes da primeira leitura:** enviar o estado completo das listas de cada conta. Versões anteriores deixaram diferenças na nuvem (favoritos, ordem, itens sem categoria, conteúdo perdido pelo B2 e B3), e ler antes disso apagaria no aparelho o que está certo.
 - **Fazer:** baixar listas, categorias, itens e histórico no login, na abertura e ao puxar a tela para atualizar. Continuar mostrando os dados locais enquanto carrega.
 - **Pronto quando:** entrar com a conta em uma instalação nova mostra as mesmas listas e o mesmo histórico.
+- **Resultado (28/12/2026):** feito, com 120 testes passando. Conferido em 29/12/2026 com dois aparelhos na mesma conta.
+  - O APK de release não tinha a permissão de internet, o que impedia o login. Corrigido no manifesto, e falhas na volta do Google agora mostram um aviso.
+  - Na primeira vez, o app guarda uma cópia dos dados em `backup_before_cloud_read_<conta>` e corrige a nuvem com o que está no aparelho. Listas que só existem na nuvem são mantidas e aparecem no app.
+  - A leitura só substitui os dados do aparelho se nada estiver pendente e nada mudar durante o download.
+  - **Limite até o 3.2:** uma alteração recusada pelo banco impede a leitura de todas as listas da conta.
 
 ### 3.2 Combinar alterações
 
@@ -226,4 +231,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-A fase 2 está concluída e conferida no aparelho. Seguir para o **3.1**: ler as listas da nuvem.
+O 3.1 está concluído e conferido com dois aparelhos. Seguir para o **3.2**: combinar alterações feitas na mesma lista.

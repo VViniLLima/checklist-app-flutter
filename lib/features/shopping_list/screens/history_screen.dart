@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../state/shopping_list_controller.dart';
+import '../widgets/cloud_refresh.dart';
 import '../models/shopping_list.dart';
 import '../models/shopping_item.dart';
 import 'history_list_detail_screen.dart';
@@ -18,6 +19,8 @@ class HistoryScreen extends StatefulWidget {
 class _HistoryScreenState extends State<HistoryScreen> {
   HistoryFilter _currentFilter = HistoryFilter.all;
   final Map<String, int> _listItemsCount = {};
+  int _cloudVersion = 0;
+  bool _isCounting = false;
 
   @override
   void initState() {
@@ -26,6 +29,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _loadAllItemsCounts() async {
+    if (!mounted) return;
+    _isCounting = true;
     final controller = context.read<ShoppingListController>();
     for (final list in controller.completedLists) {
       if (!_listItemsCount.containsKey(list.id)) {
@@ -38,6 +43,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         }
       }
     }
+    _isCounting = false;
   }
 
   List<ShoppingList> _getFilteredLists(List<ShoppingList> allLists) {
@@ -72,6 +78,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
           );
         }
 
+        // Conta os itens de compras novas ou vindas da nuvem
+        if (_cloudVersion != controller.cloudVersion) {
+          _cloudVersion = controller.cloudVersion;
+          _listItemsCount.clear();
+        }
+        if (!_isCounting &&
+            controller.completedLists.any(
+              (l) => !_listItemsCount.containsKey(l.id),
+            )) {
+          _isCounting = true;
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _loadAllItemsCounts(),
+          );
+        }
+
         final filteredLists = _getFilteredLists(controller.completedLists);
         final totalSpent = filteredLists.fold(
           0.0,
@@ -98,48 +119,50 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
               // Scrollable Content
               Expanded(
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.only(
-                    bottom: 100,
-                  ), // Space for bottom nav
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildFilterRow(context),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                        child: Text(
-                          'Compras realizadas',
-                          style: textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                child: CloudRefresh(
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(
+                      bottom: 100,
+                    ), // Space for bottom nav
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildFilterRow(context),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                          child: Text(
+                            'Compras realizadas',
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
 
-                      if (filteredLists.isEmpty)
-                        _buildEmptyState(context)
-                      else
-                        ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: filteredLists.length,
-                          separatorBuilder: (context, index) => Divider(
-                            endIndent: 20,
-                            indent: 20,
-                            height: 12,
-                            thickness: 0.7,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.outline.withOpacity(0.1),
+                        if (filteredLists.isEmpty)
+                          _buildEmptyState(context)
+                        else
+                          ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: filteredLists.length,
+                            separatorBuilder: (context, index) => Divider(
+                              endIndent: 20,
+                              indent: 20,
+                              height: 12,
+                              thickness: 0.7,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.outline.withOpacity(0.1),
+                            ),
+                            itemBuilder: (context, index) {
+                              final list = filteredLists[index];
+                              return _buildHistoryCard(context, list);
+                            },
                           ),
-                          itemBuilder: (context, index) {
-                            final list = filteredLists[index];
-                            return _buildHistoryCard(context, list);
-                          },
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
