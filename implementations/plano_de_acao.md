@@ -23,7 +23,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **2.5** | Finalização confiável | B7 | M | ✅ |
 | **3.1** | Leitura das listas da nuvem | Outro aparelho vazio | G | ✅ |
 | **3.2** | Combinação de alterações entre aparelhos | Conflitos | G | ✅ |
-| **3.3** | Listas de visitante levadas para a conta | Listas "somem" no login | M | ⬜ |
+| **3.3** | Listas de visitante levadas para a conta | Listas "somem" no login | M | ✅ |
 | **3.4** | Status da sincronização na tela | Falhas invisíveis | P | ⬜ |
 | **4.1** | Interface sem botões mortos e em português | Telas parciais | P | ⬜ |
 | **4.2** | Recuperação de senha e cadastro com Google | Login parcial | M | ⬜ |
@@ -175,6 +175,10 @@ O que o esquema mostrou:
 
 - **Fazer:** no primeiro login, perguntar se o usuário quer levar as listas criadas sem conta.
 - **Pronto quando:** aceitar envia tudo uma única vez, e recusar mantém as listas no modo visitante.
+- **Resultado (29/12/2026):** feito, com 141 testes passando. Conferido no aparelho na versão 1.0.2.
+  - Levar move as listas, com itens, categorias e histórico. Elas deixam de aparecer no modo visitante.
+  - A "Lista de compras 1" nunca usada é ignorada.
+  - "Agora não" vale para aquela conta. Em Configurações, "Levar listas para a conta" aparece enquanto houver listas de visitante.
 
 ### 3.4 Mostrar o status
 
@@ -237,4 +241,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-O 3.2 está concluído e conferido com dois aparelhos. Seguir para o **3.3**: levar listas de visitante para a conta.
+O 3.2 está concluído e conferido com dois aparelhos. O 3.3 está concluído e conferido no aparelho. Seguir para o **3.4**: mostrar o status da sincronização, que encerra a fase 3.

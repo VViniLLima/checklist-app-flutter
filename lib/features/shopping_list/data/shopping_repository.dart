@@ -38,8 +38,9 @@ class ShoppingRepository {
     List<ShoppingList> lists,
     String ownerId,
   ) async {
-    // Carrega todas as listas existentes
-    final allLists = await loadAllShoppingListsRaw();
+    // Leitura síncrona: um `await` entre ler e gravar permitiria sobrescrever
+    // uma alteração simultânea
+    final allLists = _readAllShoppingLists();
 
     // Remove as listas do owner atual
     allLists.removeWhere((list) => list.ownerId == ownerId);
@@ -90,6 +91,29 @@ class ShoppingRepository {
         _prefs.remove('${_categoriesKey}_$id'),
         _prefs.remove('${_itemsKey}_$id'),
       ],
+    ]);
+  }
+
+  /// Passa as listas [listIds] de um dono para outro. O conteúdo é guardado
+  /// pelo ID da lista e não precisa mudar.
+  ///
+  /// Se [toOwner] já tiver a lista, só retira a repetida de [fromOwner].
+  Future<void> moveLists(
+    Set<String> listIds,
+    String fromOwner,
+    String toOwner,
+  ) {
+    final all = _readAllShoppingLists();
+    final existing = {
+      for (final list in all)
+        if (list.ownerId == toOwner) list.id,
+    };
+    return replaceAllShoppingLists([
+      for (final list in all)
+        if (list.ownerId != fromOwner || !listIds.contains(list.id))
+          list
+        else if (!existing.contains(list.id))
+          list.copyWith(ownerId: toOwner),
     ]);
   }
 

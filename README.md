@@ -173,7 +173,7 @@ Ação na tela → ShoppingListController → salva localmente → atualiza a te
                                                        └─ recusado: guarda a falha e segue
 ```
 
-Visitantes usam somente o armazenamento local.
+Visitantes usam somente o armazenamento local. Ao entrar em uma conta, o app pergunta se as listas criadas sem conta devem ir para ela.
 
 ### Tabelas no Supabase
 
@@ -244,7 +244,7 @@ flutter test
 flutter analyze
 ```
 
-Situação em 28/12/2026: **os 131 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 29/12/2026: **os 141 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 

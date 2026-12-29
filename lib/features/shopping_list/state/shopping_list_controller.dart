@@ -182,7 +182,8 @@ class ShoppingListController extends ChangeNotifier {
     if (!_isCloudEnabled || service == null || userId == null) {
       return CloudRefreshResult.signedOut;
     }
-    await _pendingLoad;
+    final load = _pendingLoad;
+    await load;
 
     if (!await sync.isOnline()) return CloudRefreshResult.offline;
     // Sem isto, compras que só existem no aparelho seriam apagadas
@@ -217,6 +218,7 @@ class ShoppingListController extends ChangeNotifier {
         sync.changeCount != changeCount ||
         _authenticatedUserId != userId ||
         _loadedOwnerId != userId ||
+        !identical(_pendingLoad, load) ||
         !listEquals(_shoppingLists, lists) ||
         !listEquals(_categories, categories) ||
         !listEquals(_items, items);
@@ -376,6 +378,124 @@ class ShoppingListController extends ChangeNotifier {
     return [...unchecked, ...checked];
   }
 
+  // ==================== Listas de visitante ====================
+
+  static const _defaultListName = 'Lista de compras 1';
+
+  List<ShoppingList> _guestLists = const [];
+
+  /// Listas criadas sem conta neste aparelho que podem ir para a conta
+  /// conectada. Vazia para visitantes.
+  List<ShoppingList> get guestLists => List.unmodifiable(_guestLists);
+
+  /// Se é preciso perguntar sobre [guestLists]: o usuário ainda não recusou
+  /// nesta conta.
+  bool get shouldAskAboutGuestLists =>
+      !_isLoading &&
+      _isCloudEnabled &&
+      _guestLists.isNotEmpty &&
+      !(_repository.prefs.getBool(_declinedKey(_authenticatedUserId!)) ??
+          false);
+
+  static String _declinedKey(String userId) => 'guest_lists_declined_$userId';
+
+  /// Mantém as listas no modo visitante e não pergunta mais nesta conta.
+  Future<void> declineGuestLists() async {
+    final userId = _authenticatedUserId;
+    if (userId == null) return;
+    await _repository.prefs.setBool(_declinedKey(userId), true);
+    notifyListeners();
+  }
+
+  Future<void> _findGuestLists(String ownerId) async {
+    final guestId = _userIdentityService.guestId;
+    _guestLists = const [];
+    if (!_userIdentityService.isAuthenticated || guestId == null) return;
+
+    final found = <ShoppingList>[];
+    var hasContent = false;
+    for (final list in await _repository.loadShoppingLists(guestId)) {
+      final isEmpty =
+          !list.isCompleted &&
+          (await _repository.loadItems(list.id)).isEmpty &&
+          (await _repository.loadCategories(
+            list.id,
+          )).every((c) => c.id == semCategoriaId);
+      // A lista criada pelo app e nunca usada fica com o visitante
+      if (isEmpty && list.name == _defaultListName) continue;
+      found.add(list);
+      hasContent = hasContent || !isEmpty;
+    }
+    if (hasContent && ownerId == _userIdentityService.currentOwnerId) {
+      _guestLists = found;
+    }
+  }
+
+  /// Passa [guestLists] para a conta conectada e as envia à nuvem.
+  ///
+  /// Retorna quantas foram, ou nulo se não foi possível.
+  Future<int?> importGuestLists() async {
+    final userId = _authenticatedUserId;
+    if (!_isCloudEnabled || _syncService == null || userId == null) return null;
+
+    int? moved;
+    // Junto com os carregamentos, para que a leitura da nuvem espere por isto
+    await (_pendingLoad = _pendingLoad.then((_) async {
+      if (_loadedOwnerId != userId) return;
+      try {
+        moved = await _importGuestLists(userId);
+      } catch (e) {
+        debugPrint('Erro ao levar as listas de visitante: $e');
+      }
+    }));
+    notifyListeners();
+    return moved;
+  }
+
+  Future<int> _importGuestLists(String userId) async {
+    final guestLists = _guestLists;
+    final existing = {for (final list in _shoppingLists) list.id};
+    final operations = <PendingOperation>[
+      for (final list in guestLists)
+        if (!existing.contains(list.id)) ...[
+          ...uploadListOperations(
+            list: list,
+            categories: await _repository.loadCategories(list.id),
+            items: await _repository.loadItems(list.id),
+            userId: userId,
+          ),
+          if (list.isCompleted) finalizeListOperation(list),
+        ],
+    ];
+    // Na fila antes de mudar de dono: se o app fechar no meio, as listas
+    // continuam com o visitante e repetir não duplica nada. Na ordem inversa,
+    // a leitura da nuvem as apagaria.
+    await _syncService!.enqueueAll([
+      for (final op in operations) op.copyWith(ownerId: userId),
+    ]);
+    // Aparelho e memória mudam juntos, sem `await` entre os dois: salvar outra
+    // lista no meio apagaria as que acabaram de chegar
+    final saving = _repository.moveLists(
+      {for (final list in guestLists) list.id},
+      _userIdentityService.guestId!,
+      userId,
+    );
+
+    // A conta pode ter mudado enquanto isso
+    if (_loadedOwnerId == userId) {
+      _guestLists = const [];
+      _shoppingLists = [
+        ..._shoppingLists,
+        for (final list in guestLists)
+          if (!existing.contains(list.id)) list.copyWith(ownerId: userId),
+      ];
+      _cloudVersion++;
+      if (_activeListId == null) await _loadActiveListForOwner();
+    }
+    await saving;
+    return guestLists.length;
+  }
+
   // ==================== Inicialização ====================
 
   /// Carrega dados salvos do repositório
@@ -424,7 +544,7 @@ class ShoppingListController extends ChangeNotifier {
       if (_shoppingLists.isEmpty && !_userIdentityService.isAuthenticated) {
         final defaultList = ShoppingList(
           id: _uuid.v4(),
-          name: 'Lista de compras 1',
+          name: _defaultListName,
           ownerId: ownerId,
           createdAt: DateTime.now(),
           lastModifiedAt: DateTime.now(),
@@ -435,6 +555,7 @@ class ShoppingListController extends ChangeNotifier {
       }
 
       await _skipReconciliationIfEmpty(ownerId);
+      await _findGuestLists(ownerId);
       await _loadActiveListForOwner();
     } catch (e) {
       debugPrint('Erro ao carregar dados: $e');
@@ -488,6 +609,7 @@ class ShoppingListController extends ChangeNotifier {
       _shoppingLists = await _repository.loadShoppingLists(ownerId);
 
       await _skipReconciliationIfEmpty(ownerId);
+      await _findGuestLists(ownerId);
       await _loadActiveListForOwner();
     } catch (e) {
       debugPrint('Erro ao recarregar dados: $e');

@@ -7,6 +7,8 @@ import '../../auth/state/auth_controller.dart';
 import '../../auth/widgets/user_avatar_widget.dart';
 import '../../profile/screens/edit_profile_screen.dart';
 import '../../splash/screens/splash_screen.dart';
+import '../state/shopping_list_controller.dart';
+import '../widgets/guest_lists_prompt.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -18,6 +20,9 @@ class SettingsScreen extends StatelessWidget {
     final textTheme = theme.textTheme;
     final authController = context.watch<AuthController>();
     final isAuthenticated = authController.isAuthenticated;
+    final hasGuestLists = context.select<ShoppingListController, bool>(
+      (controller) => controller.guestLists.isNotEmpty,
+    );
 
     return Scaffold(
       backgroundColor: colorScheme.background,
@@ -147,6 +152,12 @@ class SettingsScreen extends StatelessWidget {
                   //   label: 'Perfil',
                   //   onTap: () {},
                   // ),
+                  if (hasGuestLists)
+                    _SettingsTile(
+                      icon: Icons.drive_file_move_outline,
+                      label: 'Levar listas para a conta',
+                      onTap: () => askAboutGuestLists(context),
+                    ),
                   _SettingsTile(
                     icon: Icons.credit_card_outlined,
                     label: 'Pagamento',
