@@ -73,7 +73,7 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 |---|---|---|
 | **Importação do plano alimentar** | Seleção e envio do PDF, escolha das refeições, remoção de itens repetidos e criação da lista com categorias | O serviço de extração não está neste repositório e o endereço é um IP de rede local fixo no código. As quantidades do plano são ignoradas (todo item entra como 1 und), e os itens não são marcados com origem `llm` |
 | **Formatos de arquivo** | PDF | A tela inicial anuncia DOC, DOCX e Excel, que não são aceitos |
-| **Sincronização** | Envio com fila e leitura da nuvem ao abrir, ao entrar na conta e ao puxar a tela | Falta combinar alterações feitas na mesma lista em dois aparelhos: a leitura espera até não haver nada pendente de envio |
+| **Sincronização** | Envio com fila e leitura da nuvem ao abrir, ao entrar na conta e ao puxar a tela, combinando alterações de vários aparelhos | Não atualiza em tempo real |
 | **Status da sincronização** | `SyncService` expõe estado, pendências, falhas e último erro | Nenhuma tela mostra essas informações |
 | **Login** | E-mail/senha e Google (na tela de entrada) | "Esqueceu a senha?", Apple e o botão Google do cadastro mostram "Coming soon" |
 | **Configurações** | Perfil, tema e sessão | Pagamento, Notificações, Central de ajuda, Sobre e Privacidade não têm ação |
@@ -244,7 +244,7 @@ flutter test
 flutter analyze
 ```
 
-Situação em 28/12/2026: **os 120 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 28/12/2026: **os 131 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 

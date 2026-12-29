@@ -5,12 +5,12 @@ import '../models/category.dart' as models;
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../models/pending_operation.dart';
-import '../data/cloud_account.dart';
 import '../data/list_content_copy.dart';
 import '../data/shopping_repository.dart';
 import '../../../core/services/user_identity_service.dart';
 import '../../../core/services/sync_service.dart';
 import '../services/supabase_list_service.dart';
+import '../services/cloud_merge.dart';
 import '../services/cloud_reconciliation.dart';
 import '../services/sync_operations.dart';
 
@@ -144,9 +144,9 @@ class ShoppingListController extends ChangeNotifier {
 
   /// Atualiza as listas do aparelho com as da nuvem.
   ///
-  /// Só substitui os dados quando tudo o que foi feito aqui já chegou ao banco
-  /// e nada mudou durante a leitura. Assim, uma alteração local nunca é
-  /// trocada por uma versão antiga.
+  /// O que ainda não foi enviado é aplicado sobre os dados da nuvem, e nada é
+  /// trocado se o usuário alterar algo durante a leitura. Assim, uma alteração
+  /// local nunca é substituída por uma versão antiga.
   Future<CloudRefreshResult> refreshFromCloud() {
     if (_refreshing case final current?) return current;
     if (!_isCloudEnabled || _syncService == null) {
@@ -190,7 +190,9 @@ class ShoppingListController extends ChangeNotifier {
     await sync.processQueue();
 
     final changeCount = sync.changeCount;
-    if (await sync.hasUnsentChanges()) return CloudRefreshResult.pending;
+    // Lida antes da nuvem: o que for enviado durante a leitura pode não estar
+    // nela, e aplicar de novo o que já está não muda o resultado
+    final pending = await sync.unsentOperations();
 
     final lists = List.of(_shoppingLists);
     final categories = List.of(_categories);
@@ -203,8 +205,10 @@ class ShoppingListController extends ChangeNotifier {
         ),
     };
 
-    final reconciledKey = 'cloud_reconciled_$userId';
+    final reconciledKey = _reconciledKey(userId);
     final isReconciled = _repository.prefs.getBool(reconciledKey) ?? false;
+    // A conferência inicial compara o aparelho com a nuvem já em dia
+    if (!isReconciled && pending.isNotEmpty) return CloudRefreshResult.pending;
     final cloud = await service
         .fetchAccount(includeRemoved: !isReconciled)
         .timeout(const Duration(seconds: 30));
@@ -233,14 +237,24 @@ class ShoppingListController extends ChangeNotifier {
       return null;
     }
 
-    await _applyCloud(cloud, userId, lists, contents);
+    final merged = mergePendingOperations(
+      cloud: cloud,
+      pending: pending,
+      localLists: lists,
+      localContents: contents,
+    );
+    await _applyCloud(merged, userId, lists, contents);
+    await sync.resolveConflicts(
+      obsoleteIds: merged.obsoleteIds,
+      corrected: merged.corrected,
+    );
     return CloudRefreshResult.updated;
   }
 
   /// Substitui os dados do aparelho. Até o `await` final tudo é síncrono, para
   /// que nenhuma alteração do usuário ocorra no meio.
   Future<void> _applyCloud(
-    CloudAccount cloud,
+    MergedAccount cloud,
     String userId,
     List<ShoppingList> localLists,
     Map<String, ListContent> localContents,
@@ -420,6 +434,7 @@ class ShoppingListController extends ChangeNotifier {
         await _repository.saveShoppingLists(_shoppingLists, ownerId);
       }
 
+      await _skipReconciliationIfEmpty(ownerId);
       await _loadActiveListForOwner();
     } catch (e) {
       debugPrint('Erro ao carregar dados: $e');
@@ -431,6 +446,18 @@ class ShoppingListController extends ChangeNotifier {
     _isLoading = false;
     notifyListeners();
     unawaited(refreshFromCloud());
+  }
+
+  static String _reconciledKey(String userId) => 'cloud_reconciled_$userId';
+
+  /// Dispensa a conferência inicial em um aparelho sem listas da conta.
+  ///
+  /// Ela corrige o que versões antigas deixaram de enviar, e aqui não há nada
+  /// delas. Feita depois, excluiria da nuvem o que outro aparelho criou.
+  Future<void> _skipReconciliationIfEmpty(String ownerId) async {
+    if (_userIdentityService.isAuthenticated && _shoppingLists.isEmpty) {
+      await _repository.prefs.setBool(_reconciledKey(ownerId), true);
+    }
   }
 
   /// Garante que a lista ativa pertence ao owner atual e carrega seus dados
@@ -460,6 +487,7 @@ class ShoppingListController extends ChangeNotifier {
       // Load lists for the new owner
       _shoppingLists = await _repository.loadShoppingLists(ownerId);
 
+      await _skipReconciliationIfEmpty(ownerId);
       await _loadActiveListForOwner();
     } catch (e) {
       debugPrint('Erro ao recarregar dados: $e');
@@ -1168,6 +1196,8 @@ class ShoppingListController extends ChangeNotifier {
     await _sync([
       syncOperation(PendingOperationType.updateItem, {
         'itemId': itemId,
+        // Alterar um item excluído em outro aparelho o traz de volta
+        'restaurar': true,
         'nome': ?name,
         'quantidadeCompra': ?quantityValue,
         'unidadeCompra': ?quantityUnit,
@@ -1221,6 +1251,8 @@ class ShoppingListController extends ChangeNotifier {
     await _sync([
       syncOperation(PendingOperationType.updateItem, {
         'itemId': itemId,
+        // Alterar um item excluído em outro aparelho o traz de volta
+        'restaurar': true,
         'completo': updatedItem!.isChecked,
         'completoEm': updatedItem!.checkedAt?.toUtc().toIso8601String(),
       }),
@@ -1259,6 +1291,8 @@ class ShoppingListController extends ChangeNotifier {
     await _sync([
       syncOperation(PendingOperationType.updateItem, {
         'itemId': itemId,
+        // Alterar um item excluído em outro aparelho o traz de volta
+        'restaurar': true,
         'completo': true,
         'completoEm': updatedItem!.checkedAt?.toUtc().toIso8601String(),
       }),
@@ -1328,6 +1362,8 @@ class ShoppingListController extends ChangeNotifier {
     await _sync([
       syncOperation(PendingOperationType.updateItem, {
         'itemId': itemId,
+        // Alterar um item excluído em outro aparelho o traz de volta
+        'restaurar': true,
         'categoryId': newCategoryId,
       }),
     ]);

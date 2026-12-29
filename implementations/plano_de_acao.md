@@ -22,7 +22,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **2.4** | Envio completo das alterações | B6, B12, B13 e dados só locais | M | ✅ |
 | **2.5** | Finalização confiável | B7 | M | ✅ |
 | **3.1** | Leitura das listas da nuvem | Outro aparelho vazio | G | ✅ |
-| **3.2** | Combinação de alterações entre aparelhos | Conflitos | G | ⬜ |
+| **3.2** | Combinação de alterações entre aparelhos | Conflitos | G | ✅ |
 | **3.3** | Listas de visitante levadas para a conta | Listas "somem" no login | M | ⬜ |
 | **3.4** | Status da sincronização na tela | Falhas invisíveis | P | ⬜ |
 | **4.1** | Interface sem botões mortos e em português | Telas parciais | P | ⬜ |
@@ -158,12 +158,18 @@ O que o esquema mostrou:
   - O APK de release não tinha a permissão de internet, o que impedia o login. Corrigido no manifesto, e falhas na volta do Google agora mostram um aviso.
   - Na primeira vez, o app guarda uma cópia dos dados em `backup_before_cloud_read_<conta>` e corrige a nuvem com o que está no aparelho. Listas que só existem na nuvem são mantidas e aparecem no app.
   - A leitura só substitui os dados do aparelho se nada estiver pendente e nada mudar durante o download.
-  - **Limite até o 3.2:** uma alteração recusada pelo banco impede a leitura de todas as listas da conta.
 
 ### 3.2 Combinar alterações
 
 - **Regra proposta:** alterações locais pendentes têm prioridade. Nos demais casos, vale a mais recente, registro por registro. Um registro sem pendência que não existe mais na nuvem foi excluído em outro aparelho.
 - **Pronto quando:** testes com dois aparelhos simulados cobrem edição, exclusão e uso offline dos dois lados.
+- **Resultado (29/12/2026):** feito, com 131 testes passando. Conferido com dois aparelhos na versão 1.0.1.
+  - No primeiro teste, a categoria repetida foi recusada (23505) e o app mostrou "Há alterações sendo enviadas". Esse aviso se repete na versão do passo 3.1, que parava com qualquer recusa; na 3.2 as categorias são unidas.
+  - Corrigido na mesma investigação: um aparelho que começou vazio e não concluiu a primeira leitura podia, ao reabrir, excluir da nuvem o que outro aparelho criou.
+  - O app aplica as alterações ainda não enviadas sobre o que está na nuvem, campo por campo. No mesmo campo, vale a que chegar por último ao banco.
+  - Alterar um item excluído em outro aparelho o traz de volta.
+  - Categoria excluída no outro aparelho: os itens ficam sem categoria. Categorias de mesmo nome criadas nos dois viram uma só.
+  - Lista excluída ou finalizada no outro aparelho: o que faltava enviar para ela é descartado. O app ainda não avisa quando isso acontece (ver 3.4).
 
 ### 3.3 Levar listas de visitante para a conta
 
@@ -231,4 +237,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-O 3.1 está concluído e conferido com dois aparelhos. Seguir para o **3.2**: combinar alterações feitas na mesma lista.
+O 3.2 está concluído e conferido com dois aparelhos. Seguir para o **3.3**: levar listas de visitante para a conta.

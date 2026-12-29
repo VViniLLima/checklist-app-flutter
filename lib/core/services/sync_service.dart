@@ -111,8 +111,25 @@ class SyncService extends ChangeNotifier {
   /// durante uma leitura da nuvem.
   int get changeCount => _changeCount;
 
-  /// Se a conta conectada tem alterações que ainda não chegaram ao banco.
-  Future<bool> hasUnsentChanges() async => (await _loadUserQueue()).isNotEmpty;
+  /// Alterações da conta conectada que ainda não chegaram ao banco, em ordem.
+  Future<List<PendingOperation>> unsentOperations() => _loadUserQueue();
+
+  /// Retira da fila as operações sem efeito e troca as ajustadas, depois de
+  /// comparar com o que está na nuvem.
+  Future<void> resolveConflicts({
+    required Set<String> obsoleteIds,
+    required Map<String, PendingOperation> corrected,
+  }) async {
+    if (obsoleteIds.isEmpty && corrected.isEmpty) return;
+    await _queueRepo.transform(
+      (queue) => [
+        for (final op in queue)
+          if (!obsoleteIds.contains(op.id)) corrected[op.id] ?? op,
+      ],
+    );
+    await _refreshCounts();
+    unawaited(processQueue());
+  }
 
   /// Listas cuja finalização ainda está na fila.
   Future<Set<String?>> queuedFinalizations() async => {

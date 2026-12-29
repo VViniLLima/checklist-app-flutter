@@ -200,6 +200,16 @@ class FakeDatabase implements SupabaseListService {
       'violates row-level security policy',
       '42501',
     );
+    _require(
+      !categories.entries.any(
+        (c) =>
+            c.key != id &&
+            c.value['lista_id'] == listId &&
+            c.value['nome'] == name,
+      ),
+      'nome de categoria repetido',
+      '23505',
+    );
     categories.putIfAbsent(
       id,
       () => _created({
@@ -291,6 +301,10 @@ class FakeDatabase implements SupabaseListService {
     final item = items[itemId];
     if (item != null) {
       _requireOpen(item['lista_id']);
+      _require(
+        categoryId == null || categories.containsKey(categoryId),
+        'categoria inexistente',
+      );
       item.addAll({
         'nome': ?nome,
         'completo': ?completo,

@@ -7,6 +7,7 @@ import 'package:checklist_app/features/shopping_list/models/category.dart';
 import 'package:checklist_app/features/shopping_list/models/shopping_item.dart';
 import 'package:checklist_app/features/shopping_list/models/shopping_list.dart';
 import 'package:checklist_app/features/shopping_list/screens/lists_screen.dart';
+import 'package:checklist_app/features/shopping_list/services/cloud_merge.dart';
 import 'package:checklist_app/features/shopping_list/state/shopping_list_controller.dart';
 import 'package:flutter/material.dart' hide Row;
 import 'package:flutter_test/flutter_test.dart';
@@ -160,10 +161,27 @@ void main() {
   });
 
   group('Proteção dos dados do aparelho', () {
-    test('Não lê enquanto houver alteração sem enviar', () async {
+    test('Alteração recusada é mantida e não impede a leitura', () async {
+      await openApp();
+      final list = await createList('Feira');
+      await settle();
+      expect(await controller.refreshFromCloud(), CloudRefreshResult.updated);
+      database.refusedNames.add('Ruim');
+      await controller.addItem('Ruim', null);
+      await settle();
+      database.lists[list.id]!['nome'] = 'Feira da semana';
+
+      expect(await controller.refreshFromCloud(), CloudRefreshResult.updated);
+      expect(controller.activeList!.name, 'Feira da semana');
+      expect(controller.allItems.single.name, 'Ruim');
+      expect(sync.failedCount, 1);
+    });
+
+    test('Primeira conferência espera o envio', () async {
       await openApp();
       await createList('Feira');
       await settle();
+      await repository.prefs.remove('cloud_reconciled_$userId');
       database.refusedNames.add('Ruim');
       await controller.addItem('Ruim', null);
       await settle();
@@ -268,6 +286,285 @@ void main() {
         expect(await repository.loadItems(list.id), isEmpty);
       },
     );
+  });
+
+  group('Dois aparelhos', () {
+    late String listId;
+    late String categoryId;
+
+    Map<String, ShoppingItem> itemsByName() => {
+      for (final item in controller.allItems) item.name: item,
+    };
+
+    /// Os dois aparelhos com a mesma lista: Banana e Sal em Frutas.
+    /// Termina no aparelho B, offline.
+    Future<void> prepare() async {
+      await openApp();
+      listId = (await createList('Feira')).id;
+      categoryId = (await controller.addCategory('Frutas')).id;
+      await controller.addItem('Banana', categoryId);
+      await controller.addItem('Sal', categoryId);
+      await settle();
+      await switchTo('B');
+      await controller.setActiveList(listId);
+      connectivity.online = false;
+    }
+
+    /// Volta ao aparelho A, com conexão, como se B ainda estivesse offline.
+    Future<void> goToA() async {
+      connectivity.online = true;
+      await switchTo('A');
+      await controller.setActiveList(listId);
+    }
+
+    /// Reconecta B, que envia o que tem e lê a nuvem.
+    Future<void> goToB() async {
+      await settle();
+      await switchTo('B');
+      await controller.setActiveList(listId);
+      await controller.refreshFromCloud();
+      await settle();
+    }
+
+    /// O aparelho atual, a nuvem e o outro aparelho terminam iguais.
+    Future<void> expectSame(Set<String> names) async {
+      expect(itemsByName().keys.toSet(), names);
+      expect({
+        for (final i in database.itemsOf(listId))
+          if (i['removido'] != true) i['nome'],
+      }, names);
+      expect(await queue.loadQueue(), isEmpty);
+      expect(sync.failedCount, 0);
+      await goToA();
+      expect(itemsByName().keys.toSet(), names);
+    }
+
+    test('Itens e campos diferentes: tudo é mantido', () async {
+      await prepare();
+      await controller.editItem(itemsByName()['Banana']!.id, name: 'Maçã');
+      await controller.addItem('De B', null);
+
+      await goToA();
+      await controller.toggleItemCheck(itemsByName()['Banana']!.id);
+      await controller.editItem(itemsByName()['Sal']!.id, name: 'Sal grosso');
+      await controller.addItem('De A', null);
+
+      await goToB();
+      expect(itemsByName()['Maçã']!.isChecked, true);
+      await expectSame({'Maçã', 'Sal grosso', 'De A', 'De B'});
+    });
+
+    test('Mesmo campo: vale a alteração que chegou por último', () async {
+      await prepare();
+      await controller.editItem(itemsByName()['Banana']!.id, name: 'De B');
+      await goToA();
+      await controller.editItem(itemsByName()['Banana']!.id, name: 'De A');
+
+      await goToB();
+      await expectSame({'De B', 'Sal'});
+    });
+
+    test('Item excluído em um só some se o outro não o alterou', () async {
+      await prepare();
+      await controller.editItem(itemsByName()['Sal']!.id, name: 'Sal grosso');
+      await goToA();
+      await controller.removeItem(itemsByName()['Banana']!.id);
+      await controller.removeItem(itemsByName()['Sal']!.id);
+
+      await goToB();
+      await expectSame({'Sal grosso'});
+    });
+
+    test('Exclusão feita offline chega ao outro aparelho', () async {
+      await prepare();
+      await controller.removeItem(itemsByName()['Banana']!.id);
+      await goToA();
+      expect(itemsByName(), contains('Banana'));
+
+      await goToB();
+      await expectSame({'Sal'});
+    });
+
+    test('Categoria excluída no outro: itens ficam sem categoria', () async {
+      await prepare();
+      await controller.addItem('Uva', categoryId);
+      await goToA();
+      await controller.removeCategory(categoryId);
+
+      await goToB();
+      expect(controller.categories, isEmpty);
+      expect(itemsByName()['Uva']!.categoryId, isNull);
+      await expectSame({'Banana', 'Sal', 'Uva'});
+    });
+
+    test('Categoria de mesmo nome criada nos dois vira uma só', () async {
+      await prepare();
+      final fromB = await controller.addCategory('Limpeza');
+      await controller.addItem('Sabão', fromB.id);
+      await controller.addItem('Uva', null);
+      await controller.moveItemToCategory(itemsByName()['Uva']!.id, fromB.id);
+      await controller.editCategoryColor(fromB.id, 0xFF10B981);
+      await goToA();
+      final fromA = await controller.addCategory('Limpeza');
+      await controller.addItem('Esponja', fromA.id);
+
+      await goToB();
+      expect(controller.categories.map((c) => c.name), ['Frutas', 'Limpeza']);
+      expect(
+        controller.getItemsByCategory(fromA.id).map((i) => i.name).toSet(),
+        {'Sabão', 'Uva', 'Esponja'},
+      );
+      expect(database.categories[fromA.id]!['cor_hex'], '#10B981');
+      await expectSame({'Banana', 'Sal', 'Sabão', 'Uva', 'Esponja'});
+    });
+
+    test('Categoria repetida é unida sem reabrir o app', () async {
+      await prepare();
+      final fromB = await controller.addCategory('Limpeza');
+      await controller.addItem('Sabão', fromB.id);
+      // O aparelho A criou a mesma categoria enquanto B estava offline
+      const fromA = '22222222-2222-4222-8222-222222222222';
+      connectivity.online = true;
+      await database.insertCategory(
+        id: fromA,
+        listId: listId,
+        name: 'Limpeza',
+        corHex: '#10B981',
+        ordem: 9,
+      );
+      await sync.processQueue();
+      expect(sync.failedCount, 1);
+
+      expect(await controller.refreshFromCloud(), CloudRefreshResult.updated);
+      await settle();
+      expect(controller.categories.map((c) => c.name), ['Frutas', 'Limpeza']);
+      expect(controller.getItemsByCategory(fromA).single.name, 'Sabão');
+      await expectSame({'Banana', 'Sal', 'Sabão'});
+    });
+
+    test(
+      'Lista excluída no outro: o que faltava enviar é descartado',
+      () async {
+        await prepare();
+        await controller.addItem('Uva', null);
+        final other = await controller.addShoppingList('Outra');
+        await goToA();
+        await controller.deleteShoppingList(listId);
+
+        await goToB();
+        expect(controller.shoppingLists.map((l) => l.id), [other.id]);
+        expect(await queue.loadQueue(), isEmpty);
+        expect(sync.failedCount, 0);
+      },
+    );
+
+    test('Lista finalizada no outro: vale a compra registrada', () async {
+      await prepare();
+      await controller.addItem('Uva', null);
+      await controller.finalizeList(
+        listId,
+        location: 'De B',
+        date: DateTime(2026, 12, 29),
+        totalSpent: 9,
+      );
+      await goToA();
+      await controller.finalizeList(
+        listId,
+        location: 'De A',
+        date: DateTime(2026, 12, 28),
+        totalSpent: 5,
+      );
+
+      await goToB();
+      expect(controller.completedLists.single.purchaseLocation, 'De A');
+      expect((await repository.loadItems(listId)).map((i) => i.name), [
+        'Banana',
+        'Sal',
+      ]);
+      expect(await queue.loadQueue(), isEmpty);
+      expect(sync.failedCount, 0);
+    });
+
+    test('Pendências de todos os tipos aparecem como no aparelho', () async {
+      await prepare();
+      await controller.renameShoppingList(listId, 'Renomeada');
+      await controller.toggleFavorite(listId);
+      await controller.editCategory(categoryId, 'Hortifruti');
+      await controller.toggleCategoryCollapse(categoryId);
+      final banana = itemsByName()['Banana']!.id;
+      await controller.editItem(
+        banana,
+        quantityValue: 500,
+        quantityUnit: 'g',
+        priceValue: 10,
+        priceUnit: 'kg',
+        totalValue: 5,
+      );
+      await controller.moveItemToCategory(banana, null);
+      await controller.toggleItemCheck(banana);
+      final created = await controller.addShoppingList('Nova');
+      await controller.setActiveList(created.id);
+      await controller.addItem('Café', null);
+      await controller.finalizeList(
+        created.id,
+        location: 'Mercado',
+        date: DateTime(2026, 12, 29),
+        totalSpent: 7.5,
+      );
+      final pending = await sync.unsentOperations();
+
+      final cloud = await (database..connectivity.online = true).fetchAccount();
+      connectivity.online = false;
+      final contents = {
+        for (final l in controller.shoppingLists)
+          l.id: (
+            categories: await repository.loadCategories(l.id),
+            items: await repository.loadItems(l.id),
+          ),
+      };
+      final merged = mergePendingOperations(
+        cloud: cloud,
+        pending: pending,
+        localLists: controller.shoppingLists,
+        localContents: contents,
+      );
+
+      Object listState(ShoppingList l) => (
+        l.id,
+        l.name,
+        l.isFavorite,
+        l.isCompleted,
+        l.purchaseLocation,
+        l.purchaseDate,
+        l.totalSpent,
+      );
+      Object categoryState(Category c) =>
+          (c.id, c.name, c.colorValue, c.isCollapsed, c.sortOrder);
+      Object itemState(ShoppingItem i) => (
+        (i.id, i.name, i.categoryId, i.isChecked, i.checkedAt),
+        (i.quantityValue, i.quantityUnit, i.priceValue, i.priceUnit),
+        i.totalValue,
+      );
+      expect(
+        merged.lists.map(listState).toSet(),
+        controller.shoppingLists.map(listState).toSet(),
+      );
+      for (final MapEntry(key: id, value: local) in contents.entries) {
+        expect(
+          merged.contents[id]!.categories.map(categoryState).toSet(),
+          local.categories
+              .where((c) => c.id != semCategoriaId)
+              .map(categoryState)
+              .toSet(),
+        );
+        expect(
+          merged.contents[id]!.items.map(itemState).toSet(),
+          local.items.map(itemState).toSet(),
+        );
+      }
+      expect(merged.obsoleteIds, isEmpty);
+      expect(merged.corrected, isEmpty);
+    });
   });
 
   test('Primeira leitura corrige a nuvem com o que está no aparelho', () async {

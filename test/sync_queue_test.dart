@@ -262,16 +262,17 @@ void main() {
     });
 
     test('Operação malformada não trava a fila', () async {
+      final listId = await newList();
       await sync.enqueue(
         syncOperation(PendingOperationType.createCategory, {
           'id': userId,
-          'listId': userId,
+          'listId': listId,
         }),
       );
-      final listId = await newList();
+      await controller.addItem('Banana', null);
       await settle();
 
-      expect(database.lists.keys, [listId]);
+      expect(database.itemsOf(listId).single['nome'], 'Banana');
       expect(sync.failedCount, 1);
     });
   });
