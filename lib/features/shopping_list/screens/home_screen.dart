@@ -7,6 +7,7 @@ import '../../auth/state/auth_controller.dart';
 import '../../auth/widgets/user_avatar_widget.dart';
 import '../state/shopping_list_controller.dart';
 import '../widgets/cloud_refresh.dart';
+import '../widgets/sync_status_indicator.dart';
 import 'shopping_list_screen.dart';
 
 /// Tela inicial que exibe todas as listas de compras
@@ -324,14 +325,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Consumer<AuthController>(
                   builder: (context, auth, child) {
                     final name = auth.userName ?? 'usuário';
-                    return Text(
-                      'Olá, $name',
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Olá, $name',
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SyncStatusIndicator(color: Colors.white70),
+                      ],
                     );
                   },
                 ),

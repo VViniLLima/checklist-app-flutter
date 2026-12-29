@@ -24,7 +24,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **3.1** | Leitura das listas da nuvem | Outro aparelho vazio | G | ✅ |
 | **3.2** | Combinação de alterações entre aparelhos | Conflitos | G | ✅ |
 | **3.3** | Listas de visitante levadas para a conta | Listas "somem" no login | M | ✅ |
-| **3.4** | Status da sincronização na tela | Falhas invisíveis | P | ⬜ |
+| **3.4** | Status da sincronização na tela | Falhas invisíveis | P | ✅ |
 | **4.1** | Interface sem botões mortos e em português | Telas parciais | P | ⬜ |
 | **4.2** | Recuperação de senha e cadastro com Google | Login parcial | M | ⬜ |
 | **4.3** | Ações do item mais fáceis de achar | F3 | P | ⬜ |
@@ -184,6 +184,13 @@ O que o esquema mostrou:
 
 - **Fazer:** indicador discreto de "Sincronizado", "Enviando", "Offline, N pendentes" e "Falha", este com opção de tentar novamente.
 - **Pronto quando:** o usuário consegue saber se seus dados já estão na nuvem.
+- **Resultado (29/12/2026):** feito, com 153 testes passando. Conferido com dois aparelhos na versão 1.0.4.
+  - No primeiro teste, criar uma categoria offline em uma lista já excluída mostrou falha de permissão (42501), em vez do aviso de perda. A RLS responde assim quando a lista não existe mais. Corrigido na 1.0.4.
+  - O indicador fica na tela inicial, abaixo do nome, só para quem está na conta. Tocar nele mostra o que falta enviar, o que falhou e o motivo.
+  - Uma alteração recusada pode ser reenviada ou descartada, com confirmação. Descartar exige conexão.
+  - Recusas causadas por mudanças em outro aparelho, como categoria repetida, fazem o app ler a nuvem e se resolvem sozinhas.
+  - Se a lista foi excluída ou finalizada em outro aparelho, um aviso informa quantas alterações se perderam. Ele só some depois de ser visto.
+  - Alterar um item ou uma lista que não existe mais na nuvem deixou de passar como sucesso.
 
 ## Fase 4: facilidade de uso
 
@@ -241,4 +248,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-O 3.2 está concluído e conferido com dois aparelhos. O 3.3 está concluído e conferido no aparelho. Seguir para o **3.4**: mostrar o status da sincronização, que encerra a fase 3.
+O 3.2 está concluído e conferido com dois aparelhos. A fase 3 está concluída e conferida com dois aparelhos. Seguir para o **4.1**: interface sem botões mortos e em português.

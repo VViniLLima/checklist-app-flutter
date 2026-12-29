@@ -102,6 +102,7 @@ class ShoppingListController extends ChangeNotifier {
   /// Called from [main.dart] to inject the sync service.
   void setSyncService(SyncService? service) {
     _syncService = service;
+    service?.onConflict = () => unawaited(refreshFromCloud());
     service?.setCurrentUser(_authenticatedUserId);
   }
 
@@ -249,6 +250,7 @@ class ShoppingListController extends ChangeNotifier {
     await sync.resolveConflicts(
       obsoleteIds: merged.obsoleteIds,
       corrected: merged.corrected,
+      lost: merged.lost,
     );
     return CloudRefreshResult.updated;
   }

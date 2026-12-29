@@ -54,20 +54,36 @@ class SupabaseListService {
   ///
   /// Throws a [PostgrestException] or [Exception] on failure.
   Future<void> updateListName(String listId, String newName) async {
-    await _client
-        .from('listas_do_usuario')
-        .update({'nome': newName})
-        .eq('id', listId);
+    _requireRow(
+      await _client
+          .from('listas_do_usuario')
+          .update({'nome': newName})
+          .eq('id', listId)
+          .select('id'),
+    );
+  }
+
+  /// O banco não considera erro alterar um registro que não existe mais. Sem
+  /// isto, a alteração se perderia sem que o usuário soubesse.
+  static void _requireRow(List<Map<String, dynamic>> rows) {
+    if (rows.isNotEmpty) return;
+    throw const PostgrestException(
+      message: 'registro inexistente',
+      code: '23503',
+    );
   }
 
   /// Marca ou desmarca a lista como favorita.
   ///
   /// Throws a [PostgrestException] or [Exception] on failure.
   Future<void> updateListFavorite(String listId, bool favorita) async {
-    await _client
-        .from('listas_do_usuario')
-        .update({'favorita': favorita})
-        .eq('id', listId);
+    _requireRow(
+      await _client
+          .from('listas_do_usuario')
+          .update({'favorita': favorita})
+          .eq('id', listId)
+          .select('id'),
+    );
   }
 
   /// Deletes a list from `public.listas_do_usuario`.
@@ -273,7 +289,13 @@ class SupabaseListService {
     if (ordem != null) payload['ordem'] = ordem;
     if (descricao != null) payload['descricao'] = descricao;
 
-    await _client.from('itens_da_lista').update(payload).eq('id', itemId);
+    _requireRow(
+      await _client
+          .from('itens_da_lista')
+          .update(payload)
+          .eq('id', itemId)
+          .select('id'),
+    );
   }
 
   /// Soft-deletes an item by setting `removido_em` in `public.itens_da_lista`.

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/discarded_changes.dart';
 import '../models/pending_operation.dart';
 
 /// Repository for persisting and loading pending sync operations.
@@ -7,6 +8,7 @@ import '../models/pending_operation.dart';
 /// Uses SharedPreferences to store the queue so operations survive app restarts.
 class SyncQueueRepository {
   static const String _queueKey = 'pending_sync_queue';
+  static const String _discardedKey = 'discarded_changes';
 
   final SharedPreferences _prefs;
 
@@ -69,6 +71,26 @@ class SyncQueueRepository {
   Future<void> transform(
     List<PendingOperation> Function(List<PendingOperation> queue) change,
   ) => saveQueue(change(_readQueue()));
+
+  /// Avisos de alterações descartadas que o usuário ainda não viu.
+  List<DiscardedChanges> loadDiscarded() {
+    final json = _prefs.getString(_discardedKey);
+    if (json == null) return [];
+    try {
+      return [
+        for (final entry in jsonDecode(json) as List)
+          DiscardedChanges.fromJson(entry as Map<String, dynamic>),
+      ];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  Future<void> saveDiscarded(List<DiscardedChanges> changes) =>
+      _prefs.setString(
+        _discardedKey,
+        jsonEncode([for (final c in changes) c.toJson()]),
+      );
 
   /// Clears all pending operations (useful for testing or reset).
   Future<void> clear() async {

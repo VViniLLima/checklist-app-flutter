@@ -64,6 +64,7 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 - Busca por listas, categorias e itens, com termos recentes e navegação até o resultado.
 - Cadastro e login por e-mail e senha, login com Google, logout e uso sem conta.
 - Dados locais separados por usuário ou visitante.
+- Status da sincronização na tela inicial, com o que falta enviar, o que falhou e o motivo.
 - Edição de nome, senha, idade e localização (idade e localização ficam só no aparelho).
 - Temas claro e escuro.
 
@@ -74,7 +75,6 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 | **Importação do plano alimentar** | Seleção e envio do PDF, escolha das refeições, remoção de itens repetidos e criação da lista com categorias | O serviço de extração não está neste repositório e o endereço é um IP de rede local fixo no código. As quantidades do plano são ignoradas (todo item entra como 1 und), e os itens não são marcados com origem `llm` |
 | **Formatos de arquivo** | PDF | A tela inicial anuncia DOC, DOCX e Excel, que não são aceitos |
 | **Sincronização** | Envio com fila e leitura da nuvem ao abrir, ao entrar na conta e ao puxar a tela, combinando alterações de vários aparelhos | Não atualiza em tempo real |
-| **Status da sincronização** | `SyncService` expõe estado, pendências, falhas e último erro | Nenhuma tela mostra essas informações |
 | **Login** | E-mail/senha e Google (na tela de entrada) | "Esqueceu a senha?", Apple e o botão Google do cadastro mostram "Coming soon" |
 | **Configurações** | Perfil, tema e sessão | Pagamento, Notificações, Central de ajuda, Sobre e Privacidade não têm ação |
 | **Idioma** | Interface em português | O menu do item ("Edit", "Move", "Copy", "Delete") e alguns avisos estão em inglês |
@@ -244,7 +244,7 @@ flutter test
 flutter analyze
 ```
 
-Situação em 29/12/2026: **os 141 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 29/12/2026: **os 153 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 

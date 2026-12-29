@@ -8,6 +8,7 @@ import 'lists_screen.dart';
 import 'history_screen.dart';
 import 'search_screen.dart';
 import '../widgets/custom_bottom_nav_bar.dart';
+import '../widgets/discarded_changes_notice.dart';
 import '../widgets/guest_lists_prompt.dart';
 
 class MainScreen extends StatefulWidget {
@@ -167,7 +168,9 @@ class _MainScreenState extends State<MainScreen> {
       },
       child: Scaffold(
         body: GuestListsPrompt(
-          child: IndexedStack(index: _currentIndex, children: _screens),
+          child: DiscardedChangesNotice(
+            child: IndexedStack(index: _currentIndex, children: _screens),
+          ),
         ),
         bottomNavigationBar: CustomBottomNavBar(
           currentIndex: _currentIndex,

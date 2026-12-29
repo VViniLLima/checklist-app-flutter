@@ -15,6 +15,10 @@ class MergedAccount {
   /// Operações que não têm mais efeito e devem sair da fila.
   final Set<String> obsoleteIds;
 
+  /// Entre as [obsoleteIds], as que se perderam porque a lista foi excluída ou
+  /// finalizada em outro aparelho. O valor é a lista.
+  final Map<String, LostListChange> lost;
+
   /// Operações que o banco recusaria, já ajustadas, pelo ID.
   final Map<String, PendingOperation> corrected;
 
@@ -23,8 +27,12 @@ class MergedAccount {
     this.contents,
     this.obsoleteIds,
     this.corrected,
+    this.lost,
   );
 }
+
+/// Lista em que uma alteração se perdeu.
+typedef LostListChange = ({String id, String name, bool wasFinalized});
 
 /// Aplica as alterações ainda não enviadas sobre o que está na nuvem.
 ///
@@ -59,6 +67,7 @@ class _Merge {
 
   final obsoleteIds = <String>{};
   final corrected = <String, PendingOperation>{};
+  final lost = <String, LostListChange>{};
 
   _Merge(
     CloudAccount cloud,
@@ -109,6 +118,7 @@ class _Merge {
       },
       obsoleteIds,
       corrected,
+      lost,
     );
   }
 
@@ -136,6 +146,15 @@ class _Merge {
     final list = lists[listId];
     if (list == null || list.isCompleted) {
       obsoleteIds.add(original.id);
+      final local = localLists[listId];
+      // Excluir algo que já não existe não é uma perda
+      if (local != null && !original.isDelete) {
+        lost[original.id] = (
+          id: listId,
+          name: local.name,
+          wasFinalized: list != null,
+        );
+      }
       return;
     }
 

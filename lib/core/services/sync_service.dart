@@ -2,9 +2,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+import '../../features/shopping_list/models/discarded_changes.dart';
 import '../../features/shopping_list/models/pending_operation.dart';
 import '../../features/shopping_list/models/shopping_item.dart';
 import '../../features/shopping_list/data/sync_queue_repository.dart';
+import '../../features/shopping_list/services/cloud_merge.dart'
+    show LostListChange;
 
 /// UUID regex pattern for validation (any version).
 final _uuidRegex = RegExp(
@@ -33,6 +36,7 @@ class SyncService extends ChangeNotifier {
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   Future<void>? _processing;
+  bool _hasConflict = false;
   bool _runAgain = false;
   Timer? _retryTimer;
   bool _isDisposed = false;
@@ -44,13 +48,35 @@ class SyncService extends ChangeNotifier {
   int _pendingCount = 0;
   int _failedCount = 0;
   String? _lastError;
+  bool _isOnline = true;
+  List<DiscardedChanges> _discarded = const [];
+
+  /// Chamado quando o banco recusa algo que pode ter mudado em outro aparelho
+  /// (nome repetido, registro excluído ou lista finalizada). Ler a nuvem de
+  /// novo resolve esses casos.
+  void Function()? onConflict;
 
   // Getters for UI
-  SyncStatusState get status => _processing != null
-      ? SyncStatusState.syncing
-      : _failedCount > 0
-      ? SyncStatusState.error
-      : SyncStatusState.idle;
+  SyncStatusState get status {
+    if (!_isOnline) return SyncStatusState.offline;
+    if (_processing != null && _pendingCount > 0) {
+      return SyncStatusState.syncing;
+    }
+    if (_failedCount > 0) return SyncStatusState.error;
+    return _pendingCount > 0 ? SyncStatusState.waiting : SyncStatusState.idle;
+  }
+
+  /// Alterações descartadas que o usuário ainda não viu.
+  List<DiscardedChanges> get discardedChanges => _discarded;
+
+  /// O usuário viu os avisos de [discardedChanges].
+  Future<void> clearDiscardedChanges() async {
+    await _queueRepo.saveDiscarded([
+      for (final change in _queueRepo.loadDiscarded())
+        if (change.ownerId != _currentUserId) change,
+    ]);
+    await _refreshCounts();
+  }
 
   /// Alterações que ainda serão enviadas.
   int get pendingCount => _pendingCount;
@@ -119,14 +145,81 @@ class SyncService extends ChangeNotifier {
   Future<void> resolveConflicts({
     required Set<String> obsoleteIds,
     required Map<String, PendingOperation> corrected,
+    Map<String, LostListChange> lost = const {},
   }) async {
     if (obsoleteIds.isEmpty && corrected.isEmpty) return;
+    await _recordLost(lost);
     await _queueRepo.transform(
       (queue) => [
         for (final op in queue)
           if (!obsoleteIds.contains(op.id)) corrected[op.id] ?? op,
       ],
     );
+    await _refreshCounts();
+    unawaited(processQueue());
+  }
+
+  /// Guarda o aviso das alterações perdidas. As que saíram da fila enquanto a
+  /// nuvem era lida foram enviadas, e não perdidas.
+  Future<void> _recordLost(Map<String, LostListChange> lost) async {
+    final userId = _currentUserId;
+    if (userId == null || lost.isEmpty) return;
+    final counts = <LostListChange, int>{};
+    for (final op in await _loadUserQueue()) {
+      if (lost[op.id] case final list?) {
+        counts[list] = (counts[list] ?? 0) + 1;
+      }
+    }
+    if (counts.isEmpty) return;
+    await _queueRepo.saveDiscarded([
+      ..._queueRepo.loadDiscarded(),
+      for (final MapEntry(key: list, value: count) in counts.entries)
+        DiscardedChanges(
+          ownerId: userId,
+          listId: list.id,
+          listName: list.name,
+          wasFinalized: list.wasFinalized,
+          count: count,
+        ),
+    ]);
+  }
+
+  /// Desiste de uma alteração recusada e do que só existia por causa dela.
+  ///
+  /// O aparelho volta a ficar igual à nuvem na próxima leitura.
+  Future<void> discardFailed(String operationId) async {
+    _changeCount++;
+    await _queueRepo.transform((queue) {
+      final op = queue.where((o) => o.id == operationId).firstOrNull;
+      if (op == null || !op.hasFailed) return queue;
+      final (type, key) = switch (op.type) {
+        PendingOperationType.createList => (
+          PendingOperationType.deleteList,
+          'listId',
+        ),
+        PendingOperationType.createCategory => (
+          PendingOperationType.deleteCategory,
+          'categoryId',
+        ),
+        PendingOperationType.createItem => (
+          PendingOperationType.deleteItem,
+          'itemId',
+        ),
+        _ => (null, null),
+      };
+      if (type == null) return queue.where((o) => o.id != operationId).toList();
+      // O mesmo que excluir um registro que nunca chegou ao banco
+      return _append(
+        queue,
+        PendingOperation(
+          id: operationId,
+          type: type,
+          payload: {key!: op.targetId},
+          timestamp: op.timestamp,
+          ownerId: op.ownerId,
+        ),
+      );
+    });
     await _refreshCounts();
     unawaited(processQueue());
   }
@@ -175,6 +268,7 @@ class SyncService extends ChangeNotifier {
   }
 
   Future<void> _processLoop() async {
+    _hasConflict = false;
     try {
       // O `await` inicial garante que `_processing` já foi definido ao terminar
       await Future<void>.value();
@@ -187,6 +281,7 @@ class SyncService extends ChangeNotifier {
       _processing = null;
     }
     await _refreshCounts();
+    if (_hasConflict && !_isDisposed) onConflict?.call();
   }
 
   /// Retorna falso se parou por uma falha temporária.
@@ -207,6 +302,9 @@ class SyncService extends ChangeNotifier {
         debugPrint('SyncService: Failed to sync ${operation.type.name}: $e');
         if (_isPermanent(e)) {
           await _queueRepo.replace(operation.copyWith(error: e.toString()));
+          _hasConflict =
+              _hasConflict ||
+              e is PostgrestException && _conflictCodes.contains(e.code);
         } else {
           final attempt = operation.retryCount + 1;
           await _queueRepo.replace(operation.copyWith(retryCount: attempt));
@@ -223,6 +321,11 @@ class SyncService extends ChangeNotifier {
     if (_isDisposed) return;
     _retryTimer = Timer(_retryDelay(attempt), () => unawaited(processQueue()));
   }
+
+  /// Recusas que podem vir de uma mudança em outro aparelho: registro
+  /// excluído, nome repetido e lista finalizada. 42501 é a RLS, que também
+  /// recusa categorias e itens de uma lista que não existe mais.
+  static const _conflictCodes = {'23503', '23505', 'P0001', '42501'};
 
   /// Se o banco recusou a operação e repeti-la teria o mesmo resultado.
   static bool _isPermanent(Object error) {
@@ -309,10 +412,19 @@ class SyncService extends ChangeNotifier {
         .toList();
   }
 
+  void _setOnline(bool value) {
+    if (_isOnline == value || _isDisposed) return;
+    _isOnline = value;
+    notifyListeners();
+  }
+
   /// Se o aparelho tem conexão.
   Future<bool> isOnline() async {
     final results = await _connectivity.checkConnectivity();
-    return results.isNotEmpty && results.last != ConnectivityResult.none;
+    final online =
+        results.isNotEmpty && results.last != ConnectivityResult.none;
+    _setOnline(online);
+    return online;
   }
 
   /// Processes a single operation.
@@ -628,6 +740,7 @@ class SyncService extends ChangeNotifier {
   void _onConnectivityChanged(List<ConnectivityResult> results) {
     final result = results.isNotEmpty ? results.last : ConnectivityResult.none;
     debugPrint('SyncService: Connectivity changed to ${result.name}');
+    _setOnline(result != ConnectivityResult.none);
     if (result != ConnectivityResult.none) unawaited(processQueue());
   }
 
@@ -639,6 +752,10 @@ class SyncService extends ChangeNotifier {
     _failedCount = failed.length;
     _pendingCount = queue.length - _failedCount;
     _lastError = failed.isEmpty ? null : failed.first.error;
+    _discarded = [
+      for (final change in _queueRepo.loadDiscarded())
+        if (change.ownerId == _currentUserId) change,
+    ];
     notifyListeners();
   }
 
@@ -652,4 +769,15 @@ class SyncService extends ChangeNotifier {
 }
 
 /// Represents the current sync status.
-enum SyncStatusState { idle, syncing, error }
+enum SyncStatusState {
+  /// Tudo já está na nuvem.
+  idle,
+  syncing,
+
+  /// Com conexão, mas o servidor não respondeu: tenta de novo em instantes.
+  waiting,
+  offline,
+
+  /// O banco recusou alguma alteração.
+  error,
+}

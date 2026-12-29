@@ -125,7 +125,7 @@ void main() {
       final queue = await queueRepo.loadQueue();
       expect(queue.length, 1);
       expect(queue.first.retryCount, 1);
-      expect(syncService.status, SyncStatusState.idle);
+      expect(syncService.status, SyncStatusState.waiting);
     });
 
     test('Deve processar createList operation', () async {
@@ -199,8 +199,8 @@ void main() {
       expect(queue.length, 1);
       expect(queue.first.retryCount, 1);
 
-      // Verify status was reset to idle (not stuck in syncing)
-      expect(syncService.status, SyncStatusState.idle);
+      // Verify status is not stuck in syncing
+      expect(syncService.status, SyncStatusState.waiting);
     });
 
     group('List Delete Sync Operations', () {

@@ -193,10 +193,11 @@ class FakeDatabase implements SupabaseListService {
   }) async {
     _begin();
     _require(!refusedNames.contains(name), 'recusado', '23514');
-    _require(lists.containsKey(listId), 'lista inexistente');
     _requireOpen(listId);
+    // A RLS é verificada antes da chave estrangeira: para uma lista que não
+    // existe mais, o erro também é de permissão
     _require(
-      lists[listId]!['usuario_id'] == currentUserId,
+      lists[listId]?['usuario_id'] == currentUserId,
       'violates row-level security policy',
       '42501',
     );
@@ -244,10 +245,11 @@ class FakeDatabase implements SupabaseListService {
   }) async {
     _begin();
     _require(!refusedNames.contains(nome), 'recusado', '23514');
-    _require(lists.containsKey(listId), 'lista inexistente');
     _requireOpen(listId);
+    // A RLS é verificada antes da chave estrangeira: para uma lista que não
+    // existe mais, o erro também é de permissão
     _require(
-      lists[listId]!['usuario_id'] == currentUserId,
+      lists[listId]?['usuario_id'] == currentUserId,
       'violates row-level security policy',
       '42501',
     );
@@ -299,6 +301,7 @@ class FakeDatabase implements SupabaseListService {
   }) async {
     _begin();
     final item = items[itemId];
+    _require(item != null, 'registro inexistente');
     if (item != null) {
       _requireOpen(item['lista_id']);
       _require(
@@ -408,14 +411,16 @@ class FakeDatabase implements SupabaseListService {
   @override
   Future<void> updateListFavorite(String listId, bool favorita) async {
     _begin();
-    lists[listId]?['favorita'] = favorita;
+    _require(lists.containsKey(listId), 'registro inexistente');
+    lists[listId]!['favorita'] = favorita;
     _end();
   }
 
   @override
   Future<void> updateListName(String listId, String newName) async {
     _begin();
-    lists[listId]?['nome'] = newName;
+    _require(lists.containsKey(listId), 'registro inexistente');
+    lists[listId]!['nome'] = newName;
     _end();
   }
 
