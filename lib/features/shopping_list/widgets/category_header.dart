@@ -121,11 +121,14 @@ class CategoryHeader extends StatelessWidget {
 
                 // Botão para adicionar item
                 IconButton(
-                  icon: const Icon(Icons.add_circle_outline, size: 22),
-                  color: backgroundColor,
+                  icon: const Icon(Icons.add_circle, size: 28),
+                  color: colorScheme.primary,
                   onPressed: onAddItem,
-                  padding: const EdgeInsets.only(left: 8),
-                  constraints: const BoxConstraints(),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
                   tooltip: 'Adicionar item',
                 ),
 

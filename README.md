@@ -52,6 +52,8 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 - Excluir pelo menu ou arrastando para a esquerda, com opção de desfazer.
 - Mover ou copiar para outra categoria.
 - Todas as ações no menu de três pontos do item. Tocar no item abre a edição.
+- Adição de vários itens em sequência, só pelo nome, com sugestões do que já foi usado.
+- Quantidades com até três casas decimais, como 1,5 kg.
 - Totais "Estimado" e "No carrinho".
 
 ### Finalização e histórico
@@ -246,7 +248,7 @@ rm -rf build/test_cache
 flutter analyze
 ```
 
-Situação em 30/12/2026: **os 173 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 30/12/2026: **os 182 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 

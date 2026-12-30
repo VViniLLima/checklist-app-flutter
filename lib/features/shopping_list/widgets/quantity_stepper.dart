@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/utils/quantity.dart';
+
 /// A premium stepper-style quantity selector component with Material Design 3 styling
 ///
 /// Features:
-/// - Integer values only (1-999 range)
+/// - Aceita decimais ao digitar (ex.: 1,5); os botões somam e subtraem 1
 /// - Increment/decrement buttons with ripple effects
 /// - Haptic feedback on value changes
 /// - 150ms smooth animations
@@ -15,24 +17,16 @@ class QuantityStepper extends StatefulWidget {
     super.key,
     required this.value,
     required this.onChanged,
-    this.min = 1,
-    this.max = 999,
     this.enabled = true,
     this.width,
     this.margin,
   });
 
   /// Current quantity value
-  final int value;
+  final double value;
 
   /// Callback when value changes
-  final ValueChanged<int> onChanged;
-
-  /// Minimum allowed value (default: 1)
-  final int min;
-
-  /// Maximum allowed value (default: 999)
-  final int max;
+  final ValueChanged<double> onChanged;
 
   /// Whether the stepper is enabled
   final bool enabled;
@@ -71,7 +65,7 @@ class _QuantityStepperState extends State<QuantityStepper>
     );
 
     // Initialize text controller and focus node for direct editing
-    _textController = TextEditingController(text: widget.value.toString());
+    _textController = TextEditingController(text: formatQuantity(widget.value));
     _focusNode = FocusNode();
     _focusNode.addListener(_onFocusChange);
   }
@@ -81,7 +75,7 @@ class _QuantityStepperState extends State<QuantityStepper>
     super.didUpdateWidget(oldWidget);
     // Sync text controller when value changes externally (not during editing)
     if (!_isEditing && widget.value != oldWidget.value) {
-      _textController.text = widget.value.toString();
+      _textController.text = formatQuantity(widget.value);
     }
   }
 
@@ -100,8 +94,8 @@ class _QuantityStepperState extends State<QuantityStepper>
     }
   }
 
-  bool get _canDecrement => widget.enabled && widget.value > widget.min;
-  bool get _canIncrement => widget.enabled && widget.value < widget.max;
+  bool get _canDecrement => widget.enabled && widget.value > 1;
+  bool get _canIncrement => widget.enabled && widget.value < maxQuantity;
 
   void _handleDecrement() {
     if (!_canDecrement) return;
@@ -110,8 +104,8 @@ class _QuantityStepperState extends State<QuantityStepper>
     _triggerHapticFeedback();
     _playAnimation();
 
-    final newValue = (widget.value - 1).clamp(widget.min, widget.max);
-    widget.onChanged(newValue);
+    // Abaixo de 1, só digitando
+    _step(widget.value > 2 ? widget.value - 1 : 1);
   }
 
   void _handleIncrement() {
@@ -121,7 +115,12 @@ class _QuantityStepperState extends State<QuantityStepper>
     _triggerHapticFeedback();
     _playAnimation();
 
-    final newValue = (widget.value + 1).clamp(widget.min, widget.max);
+    _step(widget.value + 1);
+  }
+
+  void _step(double value) {
+    final newValue = parseQuantity(value.toString())!;
+    _textController.text = formatQuantity(newValue);
     widget.onChanged(newValue);
   }
 
@@ -150,7 +149,7 @@ class _QuantityStepperState extends State<QuantityStepper>
     if (!widget.enabled) return;
     setState(() {
       _isEditing = true;
-      _textController.text = widget.value.toString();
+      _textController.text = formatQuantity(widget.value);
       _textController.selection = TextSelection(
         baseOffset: 0,
         extentOffset: _textController.text.length,
@@ -166,25 +165,8 @@ class _QuantityStepperState extends State<QuantityStepper>
   void _finishEditing() {
     if (!_isEditing) return;
 
-    final text = _textController.text.trim();
-    int? newValue = int.tryParse(text);
-
-    // Validate and clamp the value
-    if (newValue == null || newValue < widget.min) {
-      newValue = widget.min;
-    } else if (newValue > widget.max) {
-      newValue = widget.max;
-    }
-
-    setState(() {
-      _isEditing = false;
-    });
-
-    // Only trigger callback if value actually changed
-    if (newValue != widget.value) {
-      _triggerHapticFeedback();
-      widget.onChanged(newValue);
-    }
+    // Um texto inválido volta para a última quantidade aceita
+    setState(() => _isEditing = false);
   }
 
   @override
@@ -212,8 +194,9 @@ class _QuantityStepperState extends State<QuantityStepper>
         ],
       ),
       child: Semantics(
-        label: 'Quantidade: ${widget.value}. Toque para editar.',
-        value: widget.value.toString(),
+        label:
+            'Quantidade: ${formatQuantity(widget.value)}. Toque para editar.',
+        value: formatQuantity(widget.value),
         hint: 'Use os botões para ajustar ou toque para digitar',
         child: Row(
           children: [
@@ -254,11 +237,19 @@ class _QuantityStepperState extends State<QuantityStepper>
                         ? TextField(
                             controller: _textController,
                             focusNode: _focusNode,
-                            keyboardType: TextInputType.number,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            // Vale já ao digitar: salvar não tira o foco daqui
+                            onChanged: (text) {
+                              final value = parseQuantity(text);
+                              if (value != null) widget.onChanged(value);
+                            },
                             textAlign: TextAlign.center,
                             inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                              LengthLimitingTextInputFormatter(3), // Max 999
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'^\d{0,5}([.,]\d{0,3})?'),
+                              ),
                             ],
                             decoration: const InputDecoration(
                               border: InputBorder.none,
@@ -273,7 +264,7 @@ class _QuantityStepperState extends State<QuantityStepper>
                             onEditingComplete: _finishEditing,
                           )
                         : Text(
-                            widget.value.toString(),
+                            formatQuantity(widget.value),
                             style: theme.textTheme.labelLarge?.copyWith(
                               fontWeight: FontWeight.w600,
                               color: widget.enabled

@@ -28,7 +28,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **4.1** | Interface sem botões mortos e em português | Telas parciais | P | ✅ |
 | **4.2** | Recuperação de senha e cadastro com Google | Login parcial | M | ✅ |
 | **4.3** | Ações do item mais fáceis de achar | F3 | P | ✅ |
-| **4.4** | Adição rápida de itens | Digitação repetitiva | M | ⬜ |
+| **4.4** | Adição rápida de itens | Digitação repetitiva | M | ✅ |
 | **4.5** | Ordenar e arrastar itens | F1, F2 | M | ⬜ |
 | **4.6** | Validação em aparelho e versão de release | B8 | M | ⬜ |
 
@@ -236,6 +236,11 @@ O que o esquema mostrou:
 - Sugerir itens já usados, com a última categoria e unidade.
 - Destacar o botão "+" da categoria, hoje quase invisível no tema claro.
 - **Pronto quando:** é possível adicionar cinco itens sem fechar e reabrir o formulário.
+- **Resultado (30/12/2026):** feito, com 182 testes passando. Conferido no aparelho na versão 1.0.9, exceto a correção abaixo, da 1.0.10.
+  - As sugestões vêm das outras listas, com a última quantidade e unidade, mas não o preço. Itens que já estão na lista atual não são sugeridos (decisão confirmada em 30/12/2026).
+  - Na 1.0.9, o teclado da Samsung devolvia ao campo o nome recém-adicionado, e o app dizia que o item já existia. A 1.0.10 ignora esse texto. A contagem "(2 no total)" parecia indicar itens repetidos e foi reescrita; sai na próxima versão.
+  - Em "Sem categoria", a sugestão vai para a categoria da última vez, se houver uma com o mesmo nome na lista.
+  - Quantidades decimais são aceitas. Antes, editar um item com 1,5 kg gravava 1. O limite passou de 999 para 99.999.
 
 ### 4.5 Ordenar itens (F1, F2)
 
@@ -263,4 +268,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-A fase 3 está concluída e conferida com dois aparelhos. O 4.3 está concluído e conferido no aparelho. Seguir para o **4.4**: agilizar a adição de itens.
+A fase 3 está concluída e conferida com dois aparelhos. O 4.4 está concluído e conferido no aparelho. Seguir para o **4.5**: ordenar os itens.

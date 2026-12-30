@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../shopping_list/models/shopping_list.dart';
 import '../../shopping_list/models/shopping_item.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/quantity.dart';
 
 /// Service for generating, sharing, and saving PDF documents for historical shopping lists
 class HistoryPdfService {
@@ -308,9 +309,8 @@ class HistoryPdfService {
 
   /// Builds a single item row
   pw.Widget _buildItemRow(ShoppingItem item) {
-    final quantityText = item.quantityValue % 1 == 0
-        ? '${item.quantityValue.toInt()} ${item.quantityUnit}'
-        : '${item.quantityValue} ${item.quantityUnit}';
+    final quantityText =
+        '${formatQuantity(item.quantityValue)} ${item.quantityUnit}';
 
     final priceText = item.totalValue > 0
         ? NumberFormat.currency(

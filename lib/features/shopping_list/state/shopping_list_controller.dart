@@ -13,6 +13,7 @@ import '../services/supabase_list_service.dart';
 import '../services/cloud_merge.dart';
 import '../services/cloud_reconciliation.dart';
 import '../services/sync_operations.dart';
+import '../services/item_suggestions.dart';
 
 const _uuid = Uuid();
 
@@ -1252,6 +1253,16 @@ class ShoppingListController extends ChangeNotifier {
 
     await _sync([createItemOperation(newItem, listId)]);
   }
+
+  /// Itens já usados nas listas e compras deste aparelho, para sugerir.
+  Future<List<ItemSuggestion>> loadItemSuggestions() async =>
+      buildItemSuggestions([
+        for (final list in _shoppingLists)
+          (
+            categories: await _repository.loadCategories(list.id),
+            items: await _repository.loadItems(list.id),
+          ),
+      ]);
 
   /// Removes an item from the list (soft-deletes in Supabase).
   ///

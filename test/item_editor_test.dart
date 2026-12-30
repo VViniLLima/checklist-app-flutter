@@ -3,6 +3,7 @@ import 'package:checklist_app/core/theme/app_theme.dart';
 import 'package:checklist_app/features/shopping_list/data/shopping_repository.dart';
 import 'package:checklist_app/features/shopping_list/screens/shopping_list_screen.dart';
 import 'package:checklist_app/features/shopping_list/state/shopping_list_controller.dart';
+import 'package:checklist_app/features/shopping_list/widgets/quantity_stepper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -37,24 +38,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Adicionar item em "Sem categoria" fecha o editor sem erro', (
-    tester,
-  ) async {
-    await openScreen(tester);
-
-    await tester.tap(find.byTooltip('Adicionar item').first);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'Arroz');
-    await tester.ensureVisible(find.text('Adicionar Item'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Adicionar Item'));
-    await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
-    expect(find.text('Novo Item'), findsNothing);
-    expect(find.text('Arroz'), findsOneWidget);
-  });
-
   testWidgets('Editar item fecha o editor sem erro', (tester) async {
     await openScreen(tester);
     await controller.addItem('Arroz', null);
@@ -63,9 +46,9 @@ void main() {
     await tester.tap(find.text('Arroz'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Feijão');
-    await tester.ensureVisible(find.text('Salvar Alterações'));
+    await tester.ensureVisible(find.text('Salvar alterações'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Salvar Alterações'));
+    await tester.tap(find.text('Salvar alterações'));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
@@ -74,14 +57,54 @@ void main() {
 
   testWidgets('Fechar o editor sem salvar não gera erro', (tester) async {
     await openScreen(tester);
-
-    await tester.tap(find.byTooltip('Adicionar item').first);
+    await controller.addItem('Arroz', null);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.close));
+
+    await tester.tap(find.text('Arroz'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Fechar'));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Novo Item'), findsNothing);
+    expect(find.text('Editar item'), findsNothing);
+  });
+
+  testWidgets('Editar mantém e aceita quantidade decimal', (tester) async {
+    await openScreen(tester);
+    await controller.addItem(
+      'Queijo',
+      null,
+      quantityValue: 1.5,
+      quantityUnit: 'kg',
+      priceValue: 10,
+      priceUnit: 'kg',
+      totalValue: 15,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1,5 kg'), findsOneWidget);
+
+    await tester.tap(find.text('Queijo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar alterações'));
+    await tester.pumpAndSettle();
+    expect(controller.allItems.single.quantityValue, 1.5);
+
+    // Salvar logo depois de digitar, sem fechar o teclado
+    await tester.tap(find.text('Queijo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1,5'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(QuantityStepper),
+        matching: find.byType(TextField),
+      ),
+      '0,25',
+    );
+    await tester.tap(find.text('Salvar alterações'));
+    await tester.pumpAndSettle();
+    final item = controller.allItems.single;
+    expect((item.quantityValue, item.totalValue), (0.25, 2.5));
   });
 
   Future<void> menu(WidgetTester tester, String option) async {

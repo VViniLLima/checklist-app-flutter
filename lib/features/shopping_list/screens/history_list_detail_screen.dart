@@ -5,6 +5,7 @@ import '../models/shopping_list.dart';
 import '../models/shopping_item.dart';
 import '../state/shopping_list_controller.dart';
 import '../../history/services/history_pdf_service.dart';
+import '../../../core/utils/quantity.dart';
 
 class HistoryListDetailScreen extends StatefulWidget {
   final String listId;
@@ -358,7 +359,7 @@ class _HistoryListDetailScreenState extends State<HistoryListDetailScreen> {
                   ),
                 ),
                 Text(
-                  '${item.quantityValue % 1 == 0 ? item.quantityValue.toInt() : item.quantityValue} ${item.quantityUnit}',
+                  '${formatQuantity(item.quantityValue)} ${item.quantityUnit}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withOpacity(0.4),
                   ),

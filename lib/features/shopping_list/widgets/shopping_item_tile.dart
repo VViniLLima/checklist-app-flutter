@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/utils/currency.dart';
+import '../../../core/utils/quantity.dart';
 import '../models/shopping_item.dart';
 
 /// Widget que exibe um item individual da lista de compras
@@ -170,7 +171,7 @@ class ShoppingItemTile extends StatelessWidget {
                       ),
                       if (item.quantityValue > 0)
                         Text(
-                          '${item.quantityValue % 1 == 0 ? item.quantityValue.toInt() : item.quantityValue} ${item.quantityUnit}',
+                          '${formatQuantity(item.quantityValue)} ${item.quantityUnit}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colorScheme.onSurface.withOpacity(0.6),
                           ),
