@@ -32,7 +32,8 @@ class _SplashScreenState extends State<SplashScreen>
           (route) => false,
         );
       }
-    }, onError: _showLoginError);
+      // As falhas são tratadas pelo AuthLinkListener
+    }, onError: (_) {});
 
     _controller = AnimationController(
       vsync: this,
@@ -65,17 +66,6 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _checkSession();
-  }
-
-  /// Avisa quando o retorno do login com Google falha.
-  void _showLoginError(Object error) {
-    if (!mounted) return;
-    final message = error is AuthRetryableFetchException
-        ? 'Sem conexão com o servidor. Verifique a internet e tente novamente.'
-        : 'Não foi possível entrar. Tente novamente.';
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _checkSession() async {

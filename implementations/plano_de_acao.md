@@ -26,7 +26,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **3.3** | Listas de visitante levadas para a conta | Listas "somem" no login | M | ✅ |
 | **3.4** | Status da sincronização na tela | Falhas invisíveis | P | ✅ |
 | **4.1** | Interface sem botões mortos e em português | Telas parciais | P | ✅ |
-| **4.2** | Recuperação de senha e cadastro com Google | Login parcial | M | ⬜ |
+| **4.2** | Recuperação de senha e cadastro com Google | Login parcial | M | ✅ |
 | **4.3** | Ações do item mais fáceis de achar | F3 | P | ⬜ |
 | **4.4** | Adição rápida de itens | Digitação repetitiva | M | ⬜ |
 | **4.5** | Ordenar e arrastar itens | F1, F2 | M | ⬜ |
@@ -213,6 +213,11 @@ O que o esquema mostrou:
 - Ligar o botão Google do cadastro ao fluxo que já funciona no login.
 - Trocar erros técnicos por mensagens claras.
 - **Pronto quando:** cada fluxo foi testado em um aparelho com o Supabase real.
+- **Resultado (30/12/2026):** feito, com 168 testes passando. Conferido no aparelho na versão 1.0.7.
+  - O link de recuperação abre o app na criação da nova senha, em qualquer tela. Ele só funciona no aparelho que o pediu.
+  - Com a confirmação de e-mail ligada, o cadastro avisa para abrir o link em vez de entrar sem conta. Um e-mail já cadastrado também é avisado.
+  - Os erros aparecem dentro do painel de login; antes ficavam escondidos atrás dele.
+  - **Antes de publicar:** configurar um serviço de envio próprio (SMTP) no Supabase, porque o padrão é só para testes, e traduzir os modelos de e-mail.
 
 ### 4.3 Facilitar as ações do item
 
@@ -253,4 +258,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-A fase 3 está concluída e conferida com dois aparelhos. O 4.1 está concluído e conferido no aparelho. Seguir para o **4.2**: completar o acesso à conta.
+A fase 3 está concluída e conferida com dois aparelhos. O 4.2 está concluído e conferido no aparelho. Seguir para o **4.3**: facilitar as ações do item.

@@ -6,6 +6,7 @@ import '../../../core/theme/theme_controller.dart';
 import '../../about/screens/about_screen.dart';
 import '../../about/screens/privacy_screen.dart';
 import '../../auth/state/auth_controller.dart';
+import '../../auth/utils/auth_messages.dart';
 import '../../auth/widgets/user_avatar_widget.dart';
 import '../../profile/screens/edit_profile_screen.dart';
 import '../../splash/screens/splash_screen.dart';
@@ -234,7 +235,7 @@ class SettingsScreen extends StatelessWidget {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Erro ao sair: ${e.toString()}'),
+                                content: Text(describeAuthError(e)),
                               ),
                             );
                           }

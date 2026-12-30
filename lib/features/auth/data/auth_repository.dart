@@ -11,11 +11,13 @@ class AuthRepository {
     required String email,
     required String password,
     required String name,
+    String? emailRedirectTo,
   }) async {
     return await _supabase.auth.signUp(
       email: email,
       password: password,
       data: {'full_name': name},
+      emailRedirectTo: emailRedirectTo,
     );
   }
 
@@ -37,6 +39,10 @@ class AuthRepository {
       password: password,
     );
   }
+
+  /// Envia o link para criar uma nova senha.
+  Future<void> resetPassword(String email, {required String redirectTo}) =>
+      _supabase.auth.resetPasswordForEmail(email, redirectTo: redirectTo);
 
   Future<void> signOut() async {
     await _supabase.auth.signOut();

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../shopping_list/screens/main_screen.dart';
 import '../state/auth_controller.dart';
+import '../utils/auth_messages.dart';
+import 'auth_error_text.dart';
+import 'forgot_password_sheet.dart';
 import 'signup_bottom_sheet.dart';
 
 class LoginBottomSheet extends StatefulWidget {
@@ -18,6 +21,7 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  String? _error;
 
   @override
   void dispose() {
@@ -32,6 +36,7 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
     }
 
     final authController = context.read<AuthController>();
+    setState(() => _error = null);
     try {
       await authController.signIn(
         email: _emailController.text.trim(),
@@ -48,11 +53,7 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
         );
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao entrar: ${e.toString()}')),
-        );
-      }
+      if (mounted) setState(() => _error = describeAuthError(e));
     }
   }
 
@@ -64,24 +65,8 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
       // But we close the bottom sheet to be clean.
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro no Google Login: ${e.toString()}')),
-        );
-      }
+      if (mounted) setState(() => _error = describeAuthError(e));
     }
-  }
-
-  String? _validateEmail(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Informe seu email';
-    }
-    final email = value.trim();
-    final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-    if (!emailRegex.hasMatch(email)) {
-      return 'Email inválido';
-    }
-    return null;
   }
 
   String? _validatePassword(String? value) {
@@ -143,7 +128,7 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  'Email',
+                  'E-mail',
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: colorScheme.onSurface,
@@ -155,7 +140,7 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
-                  validator: _validateEmail,
+                  validator: validateEmail,
                   decoration: InputDecoration(
                     hintText: 'seu@email.com',
                     prefixIcon: const Icon(Icons.email_outlined),
@@ -200,7 +185,17 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => showForgotPasswordSheet(
+                      context,
+                      email: _emailController.text.trim(),
+                    ),
+                    child: const Text('Esqueceu a senha?'),
+                  ),
+                ),
+                AuthErrorText(_error),
                 SizedBox(
                   height: 52,
                   child: Consumer<AuthController>(

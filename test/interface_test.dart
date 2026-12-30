@@ -137,14 +137,14 @@ void main() {
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();
     expect(find.text('Google'), findsOneWidget);
-    for (final label in ['Apple', 'Lembrar-me', 'Esqueceu a senha?']) {
+    for (final label in ['Apple', 'Lembrar-me']) {
       expect(find.text(label), findsNothing);
     }
 
     await tester.tap(find.text('Cadastre-se'));
     await tester.pumpAndSettle();
     expect(find.text('Criar conta'), findsWidgets);
-    expect(find.text('Google'), findsNothing);
+    expect(find.text('Cadastrar com o Google'), findsOneWidget);
     expect(find.textContaining('Termos de Uso'), findsNothing);
 
     final consent = tester.widget<RichText>(

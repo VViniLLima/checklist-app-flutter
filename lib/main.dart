@@ -6,6 +6,7 @@ import 'features/shopping_list/data/local_id_migration.dart';
 import 'features/shopping_list/data/shopping_repository.dart';
 import 'features/shopping_list/data/sync_queue_repository.dart';
 import 'app_providers.dart';
+import 'features/auth/widgets/auth_link_listener.dart';
 import 'features/splash/screens/splash_screen.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
@@ -19,6 +20,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 // Global scaffold messenger key to centralize SnackBar presentation
 final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
+
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -71,33 +74,38 @@ class MyApp extends StatelessWidget {
         syncQueueRepository: syncQueueRepository,
         userIdentityService: userIdentityService,
       ),
-      child: SyncOnResume(
-        child: Consumer<ThemeController>(
-          builder: (context, themeController, child) {
-            return MaterialApp(
-              title: 'Lista de Compras',
-              scaffoldMessengerKey: scaffoldMessengerKey,
-              theme: AppTheme.light,
-              darkTheme: AppTheme.dark,
-              themeMode: themeController.themeMode,
-              // Traduz o que vem do sistema, como o calendário
-              locale: const Locale('pt', 'BR'),
-              supportedLocales: const [Locale('pt', 'BR')],
-              localizationsDelegates: GlobalMaterialLocalizations.delegates,
-              debugShowCheckedModeBanner: false,
-              builder: (context, child) {
-                return AnimatedTheme(
-                  data: themeController.themeMode == ThemeMode.dark
-                      ? AppTheme.dark
-                      : AppTheme.light,
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOut,
-                  child: child!,
-                );
-              },
-              home: const SplashScreen(),
-            );
-          },
+      child: AuthLinkListener(
+        navigatorKey: navigatorKey,
+        messengerKey: scaffoldMessengerKey,
+        child: SyncOnResume(
+          child: Consumer<ThemeController>(
+            builder: (context, themeController, child) {
+              return MaterialApp(
+                title: 'Lista de Compras',
+                navigatorKey: navigatorKey,
+                scaffoldMessengerKey: scaffoldMessengerKey,
+                theme: AppTheme.light,
+                darkTheme: AppTheme.dark,
+                themeMode: themeController.themeMode,
+                // Traduz o que vem do sistema, como o calendário
+                locale: const Locale('pt', 'BR'),
+                supportedLocales: const [Locale('pt', 'BR')],
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                debugShowCheckedModeBanner: false,
+                builder: (context, child) {
+                  return AnimatedTheme(
+                    data: themeController.themeMode == ThemeMode.dark
+                        ? AppTheme.dark
+                        : AppTheme.light,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                    child: child!,
+                  );
+                },
+                home: const SplashScreen(),
+              );
+            },
+          ),
         ),
       ),
     );

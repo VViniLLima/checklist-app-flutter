@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../about/screens/privacy_screen.dart';
 import '../../shopping_list/screens/main_screen.dart';
 import '../state/auth_controller.dart';
+import '../utils/auth_messages.dart';
+import 'auth_error_text.dart';
 import 'login_bottom_sheet.dart';
 
 class SignupBottomSheet extends StatefulWidget {
@@ -26,6 +28,7 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
       context,
     ).push(MaterialPageRoute(builder: (_) => const PrivacyScreen()));
   bool _obscurePassword = true;
+  String? _error;
   bool _isVisible = false;
 
   @override
@@ -52,71 +55,84 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
-    if (!_termsAccepted) {
-      ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Marque que concorda com o uso dos dados para continuar',
-          ),
-        ),
-      );
-      return;
-    }
+    if (!_checkConsent()) return;
 
     final authController = context.read<AuthController>();
+    final email = _emailController.text.trim();
+    setState(() => _error = null);
     try {
-      await authController.signUp(
-        email: _emailController.text.trim(),
+      final result = await authController.signUp(
+        email: email,
         password: _passwordController.text.trim(),
         name: _nameController.text.trim(),
       );
-      if (mounted) {
-        Navigator.of(context).pop(); // Close bottom sheet
-        Navigator.of(widget.parentContext).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (context) => const MainScreen()),
-          (route) => false,
-        );
-        ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-          const SnackBar(content: Text('Cadastro realizado com sucesso!')),
-        );
+      if (!mounted) return;
+      switch (result) {
+        case SignUpResult.signedIn:
+          Navigator.of(context).pop();
+          Navigator.of(widget.parentContext).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (context) => const MainScreen()),
+            (route) => false,
+          );
+          ScaffoldMessenger.of(widget.parentContext).showSnackBar(
+            const SnackBar(content: Text('Cadastro realizado com sucesso!')),
+          );
+        case SignUpResult.confirmEmail:
+          Navigator.of(context).pop();
+          await _showConfirmEmail(widget.parentContext, email);
+        case SignUpResult.alreadyRegistered:
+          setState(
+            () => _error =
+                'Este e-mail já tem uma conta. Toque em Entrar; se não lembrar '
+                'a senha, use "Esqueceu a senha?".',
+          );
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao cadastrar: ${e.toString()}')),
-        );
-      }
+      if (mounted) setState(() => _error = describeAuthError(e));
+    }
+  }
+
+  static Future<void> _showConfirmEmail(BuildContext context, String email) =>
+      showDialog(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Confirme seu e-mail'),
+          content: Text(
+            'Enviamos um link para $email. Abra-o neste aparelho para concluir '
+            'o cadastro.\n\nSe a mensagem não chegar em alguns minutos, '
+            'procure no spam.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Entendi'),
+            ),
+          ],
+        ),
+      );
+
+  bool _checkConsent() {
+    if (_termsAccepted) return true;
+    setState(
+      () => _error = 'Marque que concorda com o uso dos dados para continuar.',
+    );
+    return false;
+  }
+
+  Future<void> _signUpWithGoogle() async {
+    if (!_checkConsent()) return;
+    setState(() => _error = null);
+    try {
+      await context.read<AuthController>().signInWithGoogle();
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() => _error = describeAuthError(e));
     }
   }
 
   String? _validateName(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Informe seu nome';
-    }
-    return null;
-  }
-
-  String? _validateEmail(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Informe seu email';
-    }
-    final email = value.trim();
-    final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-    if (!emailRegex.hasMatch(email)) {
-      return 'Email inválido';
-    }
-    return null;
-  }
-
-  String? _validatePassword(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return 'Informe sua senha';
-    }
-    if (value.length < 6) {
-      return 'A senha deve ter pelo menos 6 caracteres';
-    }
-    if (!value.contains(RegExp(r'[A-Z]'))) {
-      return 'A senha deve conter pelo menos uma letra maiúscula';
     }
     return null;
   }
@@ -189,10 +205,10 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                     ),
                     const SizedBox(height: 16),
                     _buildField(
-                      label: 'Email',
+                      label: 'E-mail',
                       hint: 'seu@email.com',
                       icon: Icons.email_outlined,
-                      validator: _validateEmail,
+                      validator: validateEmail,
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
@@ -202,7 +218,7 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                       label: 'Senha',
                       hint: '••••••••',
                       icon: Icons.lock_outline,
-                      validator: _validatePassword,
+                      validator: validateNewPassword,
                       controller: _passwordController,
                       obscureText: _obscurePassword,
                       textInputAction: TextInputAction.done,
@@ -228,6 +244,7 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                           onChanged: (value) {
                             setState(() {
                               _termsAccepted = value ?? false;
+                              _error = null;
                             });
                           },
                         ),
@@ -259,6 +276,7 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                       ],
                     ),
                     const SizedBox(height: 12),
+                    AuthErrorText(_error),
                     SizedBox(
                       height: 52,
                       child: Consumer<AuthController>(
@@ -289,6 +307,18 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                                   ),
                           );
                         },
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    OutlinedButton.icon(
+                      onPressed: _signUpWithGoogle,
+                      icon: const Icon(Icons.g_mobiledata_rounded),
+                      label: const Text('Cadastrar com o Google'),
+                      style: OutlinedButton.styleFrom(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                     ),
                     const SizedBox(height: 24),

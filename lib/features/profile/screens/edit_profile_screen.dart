@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../splash/screens/splash_screen.dart';
+import '../../auth/utils/auth_messages.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -120,23 +120,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ).showSnackBar(SnackBar(content: Text(successMessage)));
         Navigator.of(context).pop(true);
       }
-    } on AuthException catch (e) {
-      if (mounted) {
-        String errorMessage = e.message;
-        if (e.message.contains('email_address_invalid')) {
-          errorMessage = 'Por favor, informe um email válido.';
-        } else if (e.message.contains('email_exists')) {
-          errorMessage = 'Este email já está em uso.';
-        }
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(errorMessage)));
-      }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Erro ao atualizar perfil: ${e.toString()}')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(describeAuthError(e))));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);

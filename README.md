@@ -62,7 +62,7 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 ### Busca, conta e aparência
 
 - Busca por listas, categorias e itens, com termos recentes e navegação até o resultado.
-- Cadastro e login por e-mail e senha, login com Google, logout e uso sem conta.
+- Cadastro e login por e-mail e senha ou Google, recuperação de senha por e-mail, logout e uso sem conta.
 - Dados locais separados por usuário ou visitante.
 - Status da sincronização na tela inicial, com o que falta enviar, o que falhou e o motivo.
 - Edição de nome, senha, idade e localização (idade e localização ficam só no aparelho).
@@ -74,7 +74,6 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 |---|---|---|
 | **Importação do plano alimentar** | Seleção e envio do PDF, escolha das refeições, remoção de itens repetidos e criação da lista com categorias (acesso oculto por `kMealImportEnabled`, em `lib/config/features.dart`) | O serviço de extração não está neste repositório e o endereço é um IP de rede local fixo no código. As quantidades do plano são ignoradas (todo item entra como 1 und), e os itens não são marcados com origem `llm` |
 | **Sincronização** | Envio com fila e leitura da nuvem ao abrir, ao entrar na conta e ao puxar a tela, combinando alterações de vários aparelhos | Não atualiza em tempo real |
-| **Login** | E-mail/senha e Google (na tela de entrada) | Recuperar a senha e cadastrar-se com o Google, ocultos até existirem |
 
 ## Problemas conhecidos
 
@@ -247,7 +246,7 @@ rm -rf build/test_cache
 flutter analyze
 ```
 
-Situação em 30/12/2026: **os 158 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 30/12/2026: **os 168 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 
