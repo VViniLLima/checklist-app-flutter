@@ -218,8 +218,8 @@ class SettingsScreen extends StatelessWidget {
                     _SettingsTile(
                       icon: Icons.exit_to_app_outlined,
                       label: 'Sair da conta',
-                      iconColor: Colors.orangeAccent,
-                      textColor: Colors.orangeAccent,
+                      iconColor: colorScheme.error,
+                      textColor: colorScheme.error,
                       onTap: () async {
                         try {
                           await authController.signOut();
@@ -234,9 +234,7 @@ class SettingsScreen extends StatelessWidget {
                         } catch (e) {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(describeAuthError(e)),
-                              ),
+                              SnackBar(content: Text(describeAuthError(e))),
                             );
                           }
                         }

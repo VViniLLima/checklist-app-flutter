@@ -176,7 +176,7 @@ class _QuantityStepperState extends State<QuantityStepper>
 
     return Container(
       width: widget.width,
-      height: 48,
+      height: 52,
       margin: widget.margin,
       decoration: BoxDecoration(
         color: colorScheme.surface,
@@ -232,7 +232,7 @@ class _QuantityStepperState extends State<QuantityStepper>
                   },
                   child: Container(
                     alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
                     child: _isEditing
                         ? TextField(
                             controller: _textController,
@@ -269,7 +269,7 @@ class _QuantityStepperState extends State<QuantityStepper>
                               fontWeight: FontWeight.w600,
                               color: widget.enabled
                                   ? colorScheme.onSurface
-                                  : colorScheme.onSurface.withOpacity(0.38),
+                                  : colorScheme.onSurfaceVariant,
                             ),
                           ),
                   ),
@@ -353,7 +353,7 @@ class _StepperButtonState extends State<_StepperButton> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             curve: Curves.easeInOut,
-            width: 32,
+            width: 48,
             height: 48,
             decoration: BoxDecoration(
               color: _getBackgroundColor(),
@@ -391,11 +391,11 @@ class _StepperButtonState extends State<_StepperButton> {
     final isIncrement = !widget.isLeft;
 
     if (!widget.enabled) {
-      return widget.colorScheme.onSurface.withOpacity(0.38);
+      return widget.colorScheme.onSurfaceVariant;
     }
 
     if (isIncrement) {
-      return widget.colorScheme.onPrimary;
+      return widget.colorScheme.onSecondary;
     }
 
     return widget.colorScheme.onSurfaceVariant;

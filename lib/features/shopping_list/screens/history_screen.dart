@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../state/shopping_list_controller.dart';
+import '../../../core/theme/app_colors.dart';
 import '../widgets/cloud_refresh.dart';
 import '../models/shopping_list.dart';
 import '../models/shopping_item.dart';
 import 'history_list_detail_screen.dart';
+import '../../../core/widgets/shrink_text.dart';
 
 enum HistoryFilter { all, thisMonth, last3Months }
 
@@ -193,10 +195,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
     ).format(average);
 
     return Container(
+      width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: colorScheme.primary,
+        color: AppColors.primary,
         image: const DecorationImage(
           image: AssetImage('assets/Images/Asset 1.png'),
           fit: BoxFit.cover,
@@ -216,7 +219,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           Text(
             monthName.toUpperCase(),
             style: TextStyle(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withOpacity(0.85),
               fontSize: 12,
               fontWeight: FontWeight.bold,
               letterSpacing: 1.2,
@@ -226,13 +229,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
           Text(
             'TOTAL GASTO',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withOpacity(0.85),
               fontSize: 10,
               fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 4),
-          Text(
+          ShrinkText(
             formattedTotal,
             style: const TextStyle(
               color: Colors.white,
@@ -241,10 +244,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              _buildChip('$count compras'),
-              const SizedBox(width: 8),
+              _buildChip(count == 1 ? '1 compra' : '$count compras'),
               _buildChip('Média $formattedAverage'),
             ],
           ),
@@ -298,32 +302,40 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final theme = Theme.of(context);
 
     return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _currentFilter = filter),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: isSelected ? theme.colorScheme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            boxShadow: [
-              if (isSelected)
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-            ],
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+      child: Semantics(
+        button: true,
+        selected: isSelected,
+        child: GestureDetector(
+          onTap: () => setState(() => _currentFilter = filter),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            decoration: BoxDecoration(
               color: isSelected
-                  ? theme.colorScheme.onPrimary
-                  : theme.colorScheme.onSurface.withOpacity(0.5),
+                  ? theme.colorScheme.primary
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: [
+                if (isSelected)
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+              ],
+            ),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                color: isSelected
+                    ? theme.colorScheme.onPrimary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -346,6 +358,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     ).format(list.totalSpent ?? 0.0);
 
     final itemCount = _listItemsCount[list.id] ?? 0;
+    final largeText = hasLargeText(context);
 
     return Container(
       decoration: BoxDecoration(
@@ -397,19 +410,28 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           fontSize: 15,
                         ),
                       ),
+                      if (largeText)
+                        ShrinkText(
+                          totalSpentFormatted,
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       const SizedBox(height: 6),
                       Row(
                         children: [
                           Icon(
                             Icons.calendar_today_outlined,
                             size: 11,
-                            color: colorScheme.onSurface.withOpacity(0.4),
+                            color: colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            dateStr,
-                            style: textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurface.withOpacity(0.4),
+                          Flexible(
+                            child: Text(
+                              dateStr,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ],
@@ -420,13 +442,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           Icon(
                             Icons.shopping_cart_outlined,
                             size: 11,
-                            color: colorScheme.onSurface.withOpacity(0.4),
+                            color: colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            'Itens: $itemCount',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurface.withOpacity(0.4),
+                          Flexible(
+                            child: Text(
+                              'Itens: $itemCount',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ],
@@ -438,7 +462,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             Icon(
                               Icons.location_on_outlined,
                               size: 11,
-                              color: colorScheme.onSurface.withOpacity(0.4),
+                              color: colorScheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: 4),
                             Expanded(
@@ -446,7 +470,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 list.purchaseLocation!,
                                 overflow: TextOverflow.ellipsis,
                                 style: textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurface.withOpacity(0.4),
+                                  color: colorScheme.onSurfaceVariant,
                                 ),
                               ),
                             ),
@@ -456,26 +480,34 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text('Total', style: textTheme.bodySmall),
-                    Text(
-                      totalSpentFormatted,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: colorScheme.onSurface,
-                      ),
+                if (!largeText) ...[
+                  const SizedBox(width: 12),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.32,
                     ),
-                    const SizedBox(height: 4),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: colorScheme.onSurface.withOpacity(0.2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('Total', style: textTheme.bodySmall),
+                        ShrinkText(
+                          totalSpentFormatted,
+                          alignment: Alignment.centerRight,
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: colorScheme.onSurface.withOpacity(0.2),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -500,7 +532,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           Text(
             'Nenhuma compra nesta categoria',
             style: TextStyle(
-              color: colorScheme.onSurface.withOpacity(0.5),
+              color: colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w500,
             ),
           ),

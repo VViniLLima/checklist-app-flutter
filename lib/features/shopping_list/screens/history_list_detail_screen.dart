@@ -142,6 +142,7 @@ class _HistoryListDetailScreenState extends State<HistoryListDetailScreen> {
             Icons.arrow_back_ios_new_rounded,
             color: Theme.of(context).colorScheme.onSurface,
           ),
+          tooltip: 'Voltar',
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -223,7 +224,7 @@ class _HistoryListDetailScreenState extends State<HistoryListDetailScreen> {
           Text(
             'Compra realizada com sucesso',
             style: textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurface.withOpacity(0.5),
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 24),
@@ -247,7 +248,10 @@ class _HistoryListDetailScreenState extends State<HistoryListDetailScreen> {
             context,
             Icons.shopping_cart_outlined,
             'Itens:',
-            '${ShoppingItem.getCompletedCount(_items)} produtos',
+            switch (ShoppingItem.getCompletedCount(_items)) {
+              1 => '1 produto',
+              final count => '$count produtos',
+            },
           ),
 
           Padding(
@@ -283,11 +287,17 @@ class _HistoryListDetailScreenState extends State<HistoryListDetailScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              Text(
-                totalSpentFormatted,
-                style: textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colorScheme.primary,
+              const SizedBox(width: 12),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    totalSpentFormatted,
+                    style: textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: colorScheme.primary,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -299,7 +309,7 @@ class _HistoryListDetailScreenState extends State<HistoryListDetailScreen> {
             'COMPRA SALVA • ${dateStr.toUpperCase()}',
             style: textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.bold,
-              color: colorScheme.onSurface.withOpacity(0.3),
+              color: colorScheme.onSurfaceVariant,
               letterSpacing: 1.2,
             ),
           ),
@@ -317,14 +327,11 @@ class _HistoryListDetailScreenState extends State<HistoryListDetailScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Icon(icon, size: 18, color: colorScheme.onSurface.withOpacity(0.4)),
+        Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
         const SizedBox(width: 10),
         Text(
           label,
-          style: TextStyle(
-            fontSize: 13,
-            color: colorScheme.onSurface.withOpacity(0.5),
-          ),
+          style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant),
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -361,7 +368,7 @@ class _HistoryListDetailScreenState extends State<HistoryListDetailScreen> {
                 Text(
                   '${formatQuantity(item.quantityValue)} ${item.quantityUnit}',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withOpacity(0.4),
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],

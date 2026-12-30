@@ -59,9 +59,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         decoration: InputDecoration(
                           hintText: 'Buscar produtos, listas ou categorias',
                           hintStyle: TextStyle(
-                            color: colorScheme.onSurfaceVariant.withOpacity(
-                              0.6,
-                            ),
+                            color: colorScheme.onSurfaceVariant,
                             fontSize: 14,
                           ),
                           prefixIcon: Icon(
@@ -70,6 +68,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                           suffixIcon: _searchController.text.isNotEmpty
                               ? IconButton(
+                                  tooltip: 'Limpar busca',
                                   icon: const Icon(Icons.close_rounded),
                                   onPressed: () {
                                     _searchController.clear();
@@ -185,7 +184,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 Text(
                   'Encontre o que você precisa',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurface.withOpacity(0.4),
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -213,14 +212,14 @@ class _SearchScreenState extends State<SearchScreen> {
           Text(
             'Nenhum resultado encontrado',
             style: theme.textTheme.titleMedium?.copyWith(
-              color: colorScheme.onSurface.withOpacity(0.5),
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 8),
           Text(
             'Tente buscar por outro termo',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurface.withOpacity(0.4),
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -259,7 +258,9 @@ class _SearchScreenState extends State<SearchScreen> {
       case SearchResultType.category:
         icon = Icons.category_outlined;
         typeLabel = 'Categoria';
-        typeColor = colorScheme.secondary;
+        typeColor = theme.brightness == Brightness.light
+            ? const Color(0xFF00796B)
+            : colorScheme.secondary;
         subtitle = 'Na lista: ${result.listName}';
         break;
       case SearchResultType.item:
@@ -345,7 +346,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       Text(
                         subtitle,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurface.withOpacity(0.5),
+                          color: colorScheme.onSurfaceVariant,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),

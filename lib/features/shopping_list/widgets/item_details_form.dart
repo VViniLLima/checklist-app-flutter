@@ -195,7 +195,7 @@ class _ItemDetailsFormState extends State<ItemDetailsForm> {
                       fontWeight: FontWeight.bold,
                       color: total > 0
                           ? colorScheme.primary
-                          : colorScheme.onSurface.withOpacity(0.4),
+                          : colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),

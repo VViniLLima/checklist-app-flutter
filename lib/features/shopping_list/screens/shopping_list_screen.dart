@@ -358,10 +358,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: colorScheme
                                           .secondary, // Accent Turquoise for CTA
-                                      foregroundColor:
-                                          theme.brightness == Brightness.light
-                                          ? Colors.white
-                                          : colorScheme.onSecondary,
+                                      foregroundColor: colorScheme.onSecondary,
                                       disabledBackgroundColor: colorScheme
                                           .onSurface
                                           .withOpacity(0.05),

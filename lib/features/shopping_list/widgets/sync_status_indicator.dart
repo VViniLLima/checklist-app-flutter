@@ -11,12 +11,20 @@ import 'sync_details_sheet.dart';
 class SyncStatusIndicator extends StatelessWidget {
   final Color color;
 
-  const SyncStatusIndicator({super.key, required this.color});
+  /// Texto acima do status. Faz parte da área de toque, que assim fica grande o
+  /// bastante.
+  final Widget title;
+
+  const SyncStatusIndicator({
+    super.key,
+    required this.color,
+    required this.title,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (!context.watch<AuthController>().isAuthenticated) {
-      return const SizedBox.shrink();
+      return title;
     }
     final sync = context.watch<SyncService>();
     final (icon, label) = syncStatusLabel(sync);
@@ -26,22 +34,30 @@ class SyncStatusIndicator extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: () => showSyncDetails(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 14, color: color),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: color),
-                ),
+              title,
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 14, color: color),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: color),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

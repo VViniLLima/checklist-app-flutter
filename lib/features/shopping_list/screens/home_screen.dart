@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:provider/provider.dart';
 import '../../../config/features.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../auth/widgets/user_avatar_widget.dart';
 import '../state/shopping_list_controller.dart';
 import '../widgets/cloud_refresh.dart';
+import '../widgets/favorite_button.dart';
 import '../widgets/sync_status_indicator.dart';
 import 'shopping_list_screen.dart';
 
@@ -20,6 +22,7 @@ import 'shopping_list_screen.dart';
 import 'package:intl/intl.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
+import '../../../core/widgets/shrink_text.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -160,7 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     if (favoriteLists.isNotEmpty) ...[
                       _buildSectionHeader(context, 'Favoritas'),
                       SizedBox(
-                        height: 155,
+                        height: _cardHeight(context, 155),
                         child: ListView.builder(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 20,
@@ -194,7 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       )
                     else
                       SizedBox(
-                        height: 130,
+                        height: _cardHeight(context, 130),
                         child: ListView.builder(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           scrollDirection: Axis.horizontal,
@@ -215,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     if (completeLists.isNotEmpty) ...[
                       _buildSectionHeader(context, 'Listas completas'),
                       SizedBox(
-                        height: 130,
+                        height: _cardHeight(context, 130),
                         child: ListView.builder(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           scrollDirection: Axis.horizontal,
@@ -244,6 +247,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  /// Altura das listas horizontais, que cresce com o texto do sistema.
+  static double _cardHeight(BuildContext context, double base) =>
+      base + (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 3) * 95;
 
   Widget _buildDashboardCard(
     BuildContext context,
@@ -301,11 +308,12 @@ class _HomeScreenState extends State<HomeScreen> {
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: colorScheme.primary, // Dark blue from theme
+        // Azul nos dois temas: o branco não se lê sobre o turquesa
+        color: AppColors.primary,
         borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: colorScheme.primary.withOpacity(0.3),
+            color: AppColors.primary.withOpacity(0.3),
             blurRadius: 15,
             offset: const Offset(0, 10),
           ),
@@ -326,20 +334,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Consumer<AuthController>(
                   builder: (context, auth, child) {
                     final name = auth.userName ?? 'usuário';
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Olá, $name',
-                          style: textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                    return SyncStatusIndicator(
+                      color: Colors.white,
+                      title: Text(
+                        'Olá, $name',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
                         ),
-                        const SyncStatusIndicator(color: Colors.white70),
-                      ],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   },
                 ),
@@ -349,8 +354,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   MaterialPageRoute(builder: (_) => const SettingsScreen()),
                 ),
                 icon: const Icon(Icons.settings, color: Colors.white),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
+                tooltip: 'Configurações',
               ),
             ],
           ),
@@ -368,7 +372,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text(
                       DateFormat("d 'de' MMM 'de' y", 'pt_BR').format(now),
                       style: textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withOpacity(0.6),
+                        color: Colors.white.withOpacity(0.85),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -381,7 +385,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
+                    ShrinkText(
                       currencyFormat.format(currentSpending),
                       style: textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w900,
@@ -399,13 +403,17 @@ class _HomeScreenState extends State<HomeScreen> {
                               ? Icons.arrow_downward
                               : Icons.remove,
                           size: 14,
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withOpacity(0.85),
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          '$currentPurchases compras',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: Colors.white.withOpacity(0.7),
+                        Flexible(
+                          child: Text(
+                            currentPurchases == 1
+                                ? '1 compra'
+                                : '$currentPurchases compras',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: Colors.white.withOpacity(0.85),
+                            ),
                           ),
                         ),
                       ],
@@ -421,17 +429,15 @@ class _HomeScreenState extends State<HomeScreen> {
                               ? Icons.arrow_downward
                               : Icons.remove,
                           size: 14,
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withOpacity(0.85),
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          '${isSpendingUp
-                              ? '↑'
-                              : isSpendingDown
-                              ? '↓'
-                              : ''} ${currencyFormat.format(spendingDelta)}',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: Colors.white.withOpacity(0.7),
+                        Flexible(
+                          child: ShrinkText(
+                            currencyFormat.format(spendingDelta),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: Colors.white.withOpacity(0.85),
+                            ),
                           ),
                         ),
                       ],
@@ -448,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text(
                       'ÚLTIMAS ACESSADAS',
                       style: textTheme.labelSmall?.copyWith(
-                        color: Colors.white.withOpacity(0.6),
+                        color: Colors.white.withOpacity(0.85),
                         fontWeight: FontWeight.bold,
                         fontSize: 10,
                       ),
@@ -458,7 +464,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Text(
                         'Nenhuma lista ativa',
                         style: textTheme.bodySmall?.copyWith(
-                          color: Colors.white.withOpacity(0.4),
+                          color: Colors.white.withOpacity(0.85),
                           fontStyle: FontStyle.italic,
                         ),
                       )
@@ -473,6 +479,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 _openList(context, controller, list.id),
                             borderRadius: BorderRadius.circular(12),
                             child: Container(
+                              constraints: const BoxConstraints(minHeight: 48),
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
                                 color: Colors.white.withOpacity(0.1),
@@ -597,7 +604,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Text(
                         'PDF, DOC, DOCX, Excel',
                         style: textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurface.withOpacity(0.5),
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -605,7 +612,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 Icon(
                   Icons.chevron_right_rounded,
-                  color: colorScheme.onSurface.withOpacity(0.3),
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ],
             ),
@@ -666,14 +673,14 @@ class _HomeScreenState extends State<HomeScreen> {
   //         Text(
   //           'Nenhuma lista ativa',
   //           style: textTheme.titleLarge?.copyWith(
-  //             color: colorScheme.onSurface.withOpacity(0.5),
+  //             color: colorScheme.onSurfaceVariant,
   //           ),
   //         ),
   //         const SizedBox(height: 8),
   //         Text(
   //           'Toque no botão + para criar sua próxima lista',
   //           style: textTheme.bodyMedium?.copyWith(
-  //             color: colorScheme.onSurface.withOpacity(0.4),
+  //             color: colorScheme.onSurfaceVariant,
   //           ),
   //         ),
   //       ],
@@ -718,6 +725,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           child: GestureDetector(
+            // Só guarda a posição para o menu: quem abre a lista é o InkWell
+            excludeFromSemantics: true,
             onTapDown: _getTapPosition,
             child: InkWell(
               onTap: () => _openList(
@@ -776,7 +785,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               Text(
                                 dateStr,
                                 style: textTheme.bodySmall?.copyWith(
-                                  color: colorScheme.onSurface.withOpacity(0.4),
+                                  color: colorScheme.onSurfaceVariant,
                                 ),
                               ),
                               Text(
@@ -784,7 +793,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.bold,
-                                  color: const Color(0xFF263238),
+                                  color: colorScheme.onSurface,
                                 ),
                               ),
                             ],
@@ -801,25 +810,28 @@ class _HomeScreenState extends State<HomeScreen> {
                         Text(
                           '$checkedItems/$totalItems',
                           style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurface.withOpacity(0.4),
+                            color: colorScheme.onSurfaceVariant,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Color(0xFF00BFA5).withOpacity(0.6),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            formattedTotal,
-                            style: textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onPrimary,
-                              fontSize: 12,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF00BFA5).withOpacity(0.25),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: ShrinkText(
+                              formattedTotal,
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ),
@@ -832,23 +844,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         // Favorite icon positioned in top-right corner
-        Positioned(
-          top: 8,
-          right: 8,
-          child: InkWell(
-            onTap: () {
-              context.read<ShoppingListController>().toggleFavorite(list.id);
-            },
-            borderRadius: BorderRadius.circular(20),
-            child: Icon(
-              Icons.favorite_rounded,
-              color: list.isFavorite
-                  ? Colors.red
-                  : Colors.grey.withOpacity(0.5),
-              size: 22,
-            ),
-          ),
-        ),
+        Positioned(top: 0, right: 0, child: FavoriteButton(list: list)),
       ],
     );
   }

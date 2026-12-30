@@ -30,7 +30,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **4.3** | Ações do item mais fáceis de achar | F3 | P | ✅ |
 | **4.4** | Adição rápida de itens | Digitação repetitiva | M | ✅ |
 | **4.5** | Ordenar e arrastar itens | F1, F2 | M | ✅ |
-| **4.6** | Validação em aparelho e versão de release | B8 | M | ⬜ |
+| **4.6** | Validação em aparelho e versão de release | B8 | M | ✅ |
 
 ## Fase 1: estabilizar o que já existe
 
@@ -259,6 +259,11 @@ O que o esquema mostrou:
 - Fazer uma compra completa no aparelho, incluindo perda de sinal no mercado.
 - Conferir textos grandes, tema escuro e leitor de tela.
 - **Pronto quando:** o roteiro completo passa na versão de release.
+- **Resultado (30/12/2026):** revisão de acessibilidade feita, com 250 testes passando, e versão 1.0.12 conferida em uso pelo usuário.
+  - Vinte telas são testadas com texto normal e no dobro do tamanho, nos temas claro e escuro. O teste falha se algo estourar, se um botão tiver menos de 48 px ou se não tiver nome para o leitor de tela.
+  - Tema escuro: o cartão principal voltou a ser azul, e os nomes das listas ficaram legíveis.
+  - O valor da finalização usa a mesma digitação do preço. Antes, "12.50" virava R$ 1.250,00.
+  - Não coberto: tela de entrada e uso com o TalkBack ligado.
 
 ## Decisões necessárias
 
@@ -273,4 +278,7 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-A fase 3 está concluída e conferida com dois aparelhos. O 4.5 está concluído. Seguir para o **4.6**: validar em uso real.
+A fase 3 está concluída e conferida com dois aparelhos. As quatro fases estão concluídas. Falta decidir o que vem depois:
+
+- **Publicar na Play Store:** assinatura e identificador próprios, exclusão de conta, contato na tela de Privacidade, envio de e-mails (SMTP) e revogação da chave do pdfRest.
+- **Retomar a importação do plano alimentar com IA**, que depende de hospedar o serviço de extração.

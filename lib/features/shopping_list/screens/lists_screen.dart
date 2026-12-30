@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/shopping_list_controller.dart';
 import '../widgets/cloud_refresh.dart';
+import '../widgets/favorite_button.dart';
 import 'shopping_list_screen.dart';
 
 /// Tela inicial que exibe todas as listas de compras
@@ -203,14 +204,14 @@ class _ListsScreenState extends State<ListsScreen> {
           Text(
             'Nenhuma lista ativa',
             style: textTheme.titleLarge?.copyWith(
-              color: colorScheme.onSurface.withOpacity(0.5),
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 8),
           Text(
             'Toque no botão + para criar sua próxima lista',
             style: textTheme.bodyMedium?.copyWith(
-              color: colorScheme.onSurface.withOpacity(0.4),
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -254,6 +255,8 @@ class _ListsScreenState extends State<ListsScreen> {
         ],
       ),
       child: GestureDetector(
+        // Só guarda a posição para o menu: quem abre a lista é o InkWell
+        excludeFromSemantics: true,
         onTapDown: _getTapPosition,
         child: InkWell(
           onTap: () => _openList(
@@ -292,13 +295,13 @@ class _ListsScreenState extends State<ListsScreen> {
                             list.name,
                             style: textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: const Color(0xFF263238),
+                              color: colorScheme.onSurface,
                             ),
                           ),
                           Text(
                             dateStr,
                             style: textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurface.withOpacity(0.4),
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -315,16 +318,7 @@ class _ListsScreenState extends State<ListsScreen> {
                           ),
                         if (progress == 1.0 && totalItems > 0)
                           const SizedBox(width: 8),
-                        InkWell(
-                          onTap: () => controller.toggleFavorite(list.id),
-                          child: Icon(
-                            Icons.favorite_rounded,
-                            color: list.isFavorite
-                                ? Colors.red
-                                : Colors.grey.withOpacity(0.5),
-                            size: 22,
-                          ),
-                        ),
+                        FavoriteButton(list: list),
                       ],
                     ),
                   ],
@@ -338,7 +332,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     Text(
                       '$checkedItems/$totalItems',
                       style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurface.withOpacity(0.4),
+                        color: colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -346,7 +340,7 @@ class _ListsScreenState extends State<ListsScreen> {
                       formattedTotal,
                       style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w900,
-                        color: const Color(0xFF263238),
+                        color: colorScheme.onSurface,
                       ),
                     ),
                   ],

@@ -23,112 +23,126 @@ class CustomBottomNavBar extends StatelessWidget {
     // 10% Accent (Turquoise) for CTAs (Center Button)
 
     final activeColor = colorScheme.primary;
-    final inactiveColor = colorScheme.onSurface.withOpacity(0.4);
+    final inactiveColor = colorScheme.onSurfaceVariant;
     final centerButtonColor = colorScheme.secondary; // Accent color
 
     final bottomPadding = MediaQuery.of(context).padding.bottom;
     final navBarHeight = 85.0 + bottomPadding;
 
-    return SizedBox(
-      height: navBarHeight,
-      child: Stack(
-        children: [
-          // Background with painter
-          Positioned.fill(
-            child: CustomPaint(
-              painter: NavBarPainter(color: colorScheme.surface),
-            ),
-          ),
-
-          // Navigation Items
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _NavBarItem(
-                      index: 0,
-                      currentIndex: currentIndex,
-                      icon: Icons.home_rounded,
-                      label: 'Início',
-                      onTap: onTap,
-                      activeColor: activeColor,
-                      inactiveColor: inactiveColor,
-                    ),
-                    _NavBarItem(
-                      index: 1,
-                      currentIndex: currentIndex,
-                      icon: Icons.view_list_rounded,
-                      label: 'Listas',
-                      onTap: onTap,
-                      activeColor: activeColor,
-                      inactiveColor: inactiveColor,
-                    ),
-                    const SizedBox(width: 56), // Space for center button
-                    _NavBarItem(
-                      index: 3,
-                      currentIndex: currentIndex,
-                      icon: Icons.search,
-                      label: 'Buscar',
-                      onTap: onTap,
-                      activeColor: activeColor,
-                      inactiveColor: inactiveColor,
-                    ),
-                    _NavBarItem(
-                      index: 4,
-                      currentIndex: currentIndex,
-                      icon: Icons.history,
-                      label: 'Histórico',
-                      onTap: onTap,
-                      activeColor: activeColor,
-                      inactiveColor: inactiveColor,
-                    ),
-                  ],
-                ),
+    // A barra tem altura fixa: o texto cresce só até onde cabe
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: SizedBox(
+        height: navBarHeight,
+        child: Stack(
+          children: [
+            // Background with painter
+            Positioned.fill(
+              child: CustomPaint(
+                painter: NavBarPainter(color: colorScheme.surface),
               ),
             ),
-          ),
 
-          // Center Button
-          Align(
-            alignment: Alignment.topCenter,
-            child: Container(
-              margin: const EdgeInsets.only(top: 0),
-              child: GestureDetector(
-                onTap: onCenterTap,
-                child: Container(
-                  width: 60,
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: centerButtonColor,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: centerButtonColor.withOpacity(0.35),
-                        blurRadius: 15,
-                        offset: const Offset(0, 8),
+            // Navigation Items
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: _NavBarItem(
+                          index: 0,
+                          currentIndex: currentIndex,
+                          icon: Icons.home_rounded,
+                          label: 'Início',
+                          onTap: onTap,
+                          activeColor: activeColor,
+                          inactiveColor: inactiveColor,
+                        ),
+                      ),
+                      Expanded(
+                        child: _NavBarItem(
+                          index: 1,
+                          currentIndex: currentIndex,
+                          icon: Icons.view_list_rounded,
+                          label: 'Listas',
+                          onTap: onTap,
+                          activeColor: activeColor,
+                          inactiveColor: inactiveColor,
+                        ),
+                      ),
+                      const SizedBox(width: 56), // Space for center button
+                      Expanded(
+                        child: _NavBarItem(
+                          index: 3,
+                          currentIndex: currentIndex,
+                          icon: Icons.search,
+                          label: 'Buscar',
+                          onTap: onTap,
+                          activeColor: activeColor,
+                          inactiveColor: inactiveColor,
+                        ),
+                      ),
+                      Expanded(
+                        child: _NavBarItem(
+                          index: 4,
+                          currentIndex: currentIndex,
+                          icon: Icons.history,
+                          label: 'Histórico',
+                          onTap: onTap,
+                          activeColor: activeColor,
+                          inactiveColor: inactiveColor,
+                        ),
                       ),
                     ],
                   ),
-                  child: Icon(
-                    Icons.add,
-                    color: theme.brightness == Brightness.light
-                        ? Colors.white
-                        : colorScheme.onPrimary,
-                    size: 30,
+                ),
+              ),
+            ),
+
+            // Center Button
+            Align(
+              alignment: Alignment.topCenter,
+              child: Container(
+                margin: const EdgeInsets.only(top: 0),
+                child: Semantics(
+                  button: true,
+                  label: 'Nova lista',
+                  child: GestureDetector(
+                    onTap: onCenterTap,
+                    child: Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        color: centerButtonColor,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: centerButtonColor.withOpacity(0.35),
+                            blurRadius: 15,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.add,
+                        color: colorScheme.onSecondary,
+                        size: 30,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -157,33 +171,38 @@ class _NavBarItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final isActive = index == currentIndex;
 
-    return GestureDetector(
-      onTap: () => onTap(index),
-      behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Active indicator line
-          Container(
-            width: 20,
-            height: 3.0,
-            decoration: BoxDecoration(
-              color: isActive ? activeColor : Colors.transparent,
-              borderRadius: BorderRadius.circular(2),
+    return Semantics(
+      button: true,
+      selected: isActive,
+      child: GestureDetector(
+        onTap: () => onTap(index),
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Active indicator line
+            Container(
+              width: 20,
+              height: 3.0,
+              decoration: BoxDecoration(
+                color: isActive ? activeColor : Colors.transparent,
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Icon(icon, color: isActive ? activeColor : inactiveColor, size: 20),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: isActive ? activeColor : inactiveColor,
-              fontSize: 12,
-              fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+            const SizedBox(height: 6),
+            Icon(icon, color: isActive ? activeColor : inactiveColor, size: 20),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: isActive ? activeColor : inactiveColor,
+                fontSize: 12,
+                fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

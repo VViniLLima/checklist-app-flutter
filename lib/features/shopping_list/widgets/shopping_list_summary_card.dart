@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/shopping_list_controller.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/currency.dart';
 import 'item_sort_sheet.dart';
+import '../../../core/widgets/shrink_text.dart';
 
 /// Widget compacto do cartão de resumo da lista de compras
 /// Optimizado para telas pequenas com layout de duas linhas
@@ -21,9 +23,9 @@ class ShoppingListSummaryCard extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 12),
       decoration: BoxDecoration(
-        color: colorScheme.primary,
+        color: AppColors.primary,
         image: const DecorationImage(
           image: AssetImage('assets/Images/Asset 1.png'),
           fit: BoxFit.cover,
@@ -46,8 +48,7 @@ class ShoppingListSummaryCard extends StatelessWidget {
             children: [
               if (onBack != null)
                 IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
+                  tooltip: 'Voltar',
                   icon: const Icon(
                     Icons.arrow_back_ios_new_rounded,
                     color: Colors.white,
@@ -55,7 +56,6 @@ class ShoppingListSummaryCard extends StatelessWidget {
                   ),
                   onPressed: onBack,
                 ),
-              if (onBack != null) const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   listName,
@@ -69,8 +69,6 @@ class ShoppingListSummaryCard extends StatelessWidget {
                 ),
               ),
               IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 32),
                 icon: const Icon(Icons.sort, color: Colors.white, size: 22),
                 tooltip: 'Ordenar itens',
                 onPressed: controller.activeList == null
@@ -79,11 +77,10 @@ class ShoppingListSummaryCard extends StatelessWidget {
               ),
               if (onRename != null)
                 IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  icon: Icon(
+                  tooltip: 'Renomear lista',
+                  icon: const Icon(
                     Icons.edit_rounded,
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white,
                     size: 18,
                   ),
                   onPressed: onRename,
@@ -123,8 +120,17 @@ class ShoppingListSummaryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildMetric('ESTIMADO', controller.estimatedTotal),
-              _buildMetric('NO CARRINHO', controller.cartTotal, isBold: true),
+              Flexible(
+                child: _buildMetric('ESTIMADO', controller.estimatedTotal),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                child: _buildMetric(
+                  'NO CARRINHO',
+                  controller.cartTotal,
+                  isBold: true,
+                ),
+              ),
             ],
           ),
         ],
@@ -141,13 +147,13 @@ class ShoppingListSummaryCard extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withOpacity(0.5),
+            color: Colors.white.withOpacity(0.85),
             fontSize: 9,
             fontWeight: FontWeight.bold,
             letterSpacing: 0.5,
           ),
         ),
-        Text(
+        ShrinkText(
           formatCurrency(value),
           style: TextStyle(
             color: Colors.white,

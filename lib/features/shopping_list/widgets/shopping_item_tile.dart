@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/currency.dart';
 import '../../../core/utils/quantity.dart';
 import '../models/shopping_item.dart';
+import '../../../core/widgets/shrink_text.dart';
 
 /// Widget que exibe um item individual da lista de compras
 ///
@@ -53,6 +54,17 @@ class ShoppingItemTile extends StatelessWidget {
     // Functional colors from design system (Success Green: #10B981, Error Coral: #E05252)
     const successColor = Color(0xFF10B981);
     const errorColor = Color(0xFFE05252);
+
+    final largeText = hasLargeText(context);
+    final price = ShrinkText(
+      formatCurrency(item.totalValue),
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontWeight: FontWeight.w700,
+        color: item.isChecked
+            ? colorScheme.onSurfaceVariant
+            : colorScheme.onSurface,
+      ),
+    );
 
     return Dismissible(
       key: ValueKey(item.id),
@@ -165,13 +177,14 @@ class ShoppingItemTile extends StatelessWidget {
                         child: Icon(
                           Icons.drag_handle,
                           size: 22,
-                          color: colorScheme.onSurface.withOpacity(0.6),
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
                   ),
                 Checkbox(
                   value: item.isChecked,
+                  semanticLabel: item.name,
                   onChanged: (_) => onToggleCheck(),
                   activeColor: successColor,
                   checkColor: Colors.white,
@@ -191,7 +204,7 @@ class ShoppingItemTile extends StatelessWidget {
                               ? TextDecoration.lineThrough
                               : null,
                           color: item.isChecked
-                              ? colorScheme.onSurface.withOpacity(0.4)
+                              ? colorScheme.onSurfaceVariant
                               : colorScheme.onSurface,
                         ),
                       ),
@@ -199,30 +212,26 @@ class ShoppingItemTile extends StatelessWidget {
                         Text(
                           '${formatQuantity(item.quantityValue)} ${item.quantityUnit}',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurface.withOpacity(0.6),
+                            color: colorScheme.onSurfaceVariant,
                           ),
                         ),
+                      if (item.totalValue > 0 && largeText) price,
                     ],
                   ),
                 ),
-                if (item.totalValue > 0)
-                  Padding(
+                if (item.totalValue > 0 && !largeText)
+                  Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      formatCurrency(item.totalValue),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: item.isChecked
-                            ? colorScheme.onSurface.withOpacity(0.4)
-                            : colorScheme.onSurface,
-                      ),
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.sizeOf(context).width * 0.34,
                     ),
+                    child: price,
                   ),
                 IconButton(
                   icon: Icon(
                     Icons.more_vert,
                     size: 20,
-                    color: colorScheme.onSurface.withOpacity(0.6),
+                    color: colorScheme.onSurfaceVariant,
                   ),
                   onPressed: () => _showMenu(context),
                   tooltip: 'Ações do item',

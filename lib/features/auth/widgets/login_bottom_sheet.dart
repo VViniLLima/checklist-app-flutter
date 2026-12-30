@@ -168,6 +168,9 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
                     hintText: '••••••••',
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
+                      tooltip: _obscurePassword
+                          ? 'Mostrar senha'
+                          : 'Ocultar senha',
                       icon: Icon(
                         _obscurePassword
                             ? Icons.visibility_outlined
@@ -242,7 +245,7 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
                       'Ou entre com',
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurface.withOpacity(0.6),
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -281,7 +284,7 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
                         'Não tem uma conta? ',
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurface.withOpacity(0.7),
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                       GestureDetector(

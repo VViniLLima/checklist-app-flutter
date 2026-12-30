@@ -26,12 +26,12 @@ class AppColors {
   // Functional (Semantic)
   static const Color success = Color(0xFF10B981);
   static const Color warning = Color(0xFFEC9A3A);
-  static const Color error = Color(0xFFE05252);
+  static const Color error = Color(0xFFC73E3E);
   static const Color info = Color(0xFF179BE6);
 
   // Text (Light Mode)
   static const Color textPrimary = Color(0xFF0E1A2B);
-  static const Color textSecondary = Color(0xFF64748B);
+  static const Color textSecondary = Color(0xFF566579);
 
   // --- Dark Mode ---
 
@@ -40,6 +40,7 @@ class AppColors {
   static const Color darkPrimary = Color(
     0xFF00C9BD,
   ); // Turquoise becomes primary in dark mode
+  static const Color darkPrimaryContainer = Color(0xFF123B45);
   static const Color darkAccent = Color(0xFF179BE6); // Blue becomes accent
   static const Color darkTextPrimary = Color(0xFFF1F5F9);
   static const Color darkTextSecondary = Color(0xFF94A3B8);

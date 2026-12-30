@@ -223,6 +223,9 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                       obscureText: _obscurePassword,
                       textInputAction: TextInputAction.done,
                       suffix: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Mostrar senha'
+                            : 'Ocultar senha',
                         icon: Icon(
                           _obscurePassword
                               ? Icons.visibility_outlined
@@ -241,6 +244,7 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                       children: [
                         Checkbox(
                           value: _termsAccepted,
+                          semanticLabel: 'Concordo com o uso dos meus dados',
                           onChanged: (value) {
                             setState(() {
                               _termsAccepted = value ?? false;
@@ -252,7 +256,7 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                           child: RichText(
                             text: TextSpan(
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colorScheme.onSurface.withOpacity(0.7),
+                                color: colorScheme.onSurfaceVariant,
                               ),
                               children: [
                                 const TextSpan(
@@ -330,7 +334,7 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                           Text(
                             'Já tem uma conta? ',
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurface.withOpacity(0.7),
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                           GestureDetector(

@@ -247,7 +247,7 @@ rm -rf build/test_cache
 flutter analyze
 ```
 
-Situação em 30/12/2026: **os 189 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 30/12/2026: **os 250 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 

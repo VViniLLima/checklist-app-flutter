@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../state/shopping_list_controller.dart';
+import '../widgets/item_details_form.dart' show CurrencyInputFormatter;
 
 class FinalizeListScreen extends StatefulWidget {
   const FinalizeListScreen({super.key});
@@ -69,6 +71,7 @@ class _FinalizeListScreenState extends State<FinalizeListScreen> {
             Icons.arrow_back_ios_new_rounded,
             color: colorScheme.onSurface,
           ),
+          tooltip: 'Voltar',
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -88,7 +91,7 @@ class _FinalizeListScreenState extends State<FinalizeListScreen> {
             Text(
               'Adicione as informações finais para salvar no histórico',
               style: textTheme.bodyLarge?.copyWith(
-                color: colorScheme.onSurface.withOpacity(0.6),
+                color: colorScheme.onSurfaceVariant,
                 height: 1.4,
               ),
             ),
@@ -172,6 +175,8 @@ class _FinalizeListScreenState extends State<FinalizeListScreen> {
               hint: r'R$ 0,00',
               icon: Icons.attach_money_rounded,
               keyboardType: TextInputType.number,
+              // Sem isto, "12.50" viraria R$ 1.250,00
+              inputFormatters: [CurrencyInputFormatter()],
             ),
 
             const SizedBox(height: 20),
@@ -202,7 +207,7 @@ class _FinalizeListScreenState extends State<FinalizeListScreen> {
                   children: [
                     Icon(
                       Icons.calendar_today_outlined,
-                      color: colorScheme.onSurface.withOpacity(0.6),
+                      color: colorScheme.onSurfaceVariant,
                       size: 20,
                     ),
                     const SizedBox(width: 12),
@@ -324,23 +329,29 @@ class _FinalizeListScreenState extends State<FinalizeListScreen> {
 
   Widget _buildSummaryRow(BuildContext context, String label, String value) {
     final theme = Theme.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurface.withOpacity(0.6),
-            fontWeight: FontWeight.w500,
+    // Se não couberem lado a lado, o valor passa para a linha de baixo
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w500,
+            ),
           ),
-        ),
-        Text(
-          value,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
+          Text(
+            value,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -350,6 +361,7 @@ class _FinalizeListScreenState extends State<FinalizeListScreen> {
     required String hint,
     required IconData icon,
     TextInputType keyboardType = TextInputType.text,
+    List<TextInputFormatter>? inputFormatters,
   }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -357,14 +369,11 @@ class _FinalizeListScreenState extends State<FinalizeListScreen> {
     return TextField(
       controller: controller,
       keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: TextStyle(color: colorScheme.onSurface.withOpacity(0.3)),
-        prefixIcon: Icon(
-          icon,
-          color: colorScheme.onSurface.withOpacity(0.5),
-          size: 20,
-        ),
+        hintStyle: TextStyle(color: colorScheme.onSurfaceVariant),
+        prefixIcon: Icon(icon, color: colorScheme.onSurfaceVariant, size: 20),
         filled: true,
         fillColor: colorScheme.surface,
         contentPadding: const EdgeInsets.symmetric(

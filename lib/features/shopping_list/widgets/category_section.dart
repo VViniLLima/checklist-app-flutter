@@ -96,7 +96,7 @@ class CategorySection extends StatelessWidget {
                               style: TextStyle(
                                 color: Theme.of(
                                   context,
-                                ).colorScheme.onSurface.withOpacity(0.4),
+                                ).colorScheme.onSurfaceVariant,
                                 fontStyle: FontStyle.italic,
                               ),
                               textAlign: TextAlign.center,

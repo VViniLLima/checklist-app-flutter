@@ -324,9 +324,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               prefixIcon: Icon(Icons.lock_outline, color: colorScheme.primary),
               suffixIcon: IconButton(
+                tooltip: _obscurePassword ? 'Mostrar senha' : 'Ocultar senha',
                 icon: Icon(
                   _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                  color: colorScheme.onSurface.withOpacity(0.6),
+                  color: colorScheme.onSurfaceVariant,
                 ),
                 onPressed: () {
                   setState(() {
@@ -354,7 +355,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           child: Text(
             'Deixe em branco para manter a senha atual',
             style: textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurface.withOpacity(0.6),
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -368,12 +369,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         // Primary button - Salvar Alterações
         SizedBox(
           width: double.infinity,
-          height: 52,
           child: ElevatedButton(
             onPressed: _isLoading ? null : _handleSave,
             style: ElevatedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 52),
               backgroundColor: colorScheme.primary,
-              foregroundColor: Colors.white,
+              foregroundColor: colorScheme.onPrimary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -389,7 +390,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     ),
                   )
                 : const Text(
-                    'Salvar Alterações',
+                    'Salvar alterações',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
           ),
@@ -399,10 +400,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         // Secondary button - Cancelar
         SizedBox(
           width: double.infinity,
-          height: 52,
           child: OutlinedButton(
             onPressed: _isLoading ? null : _handleCancel,
             style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 52),
               foregroundColor: colorScheme.primary,
               side: BorderSide(color: colorScheme.primary, width: 1.5),
               shape: RoundedRectangleBorder(
@@ -444,12 +445,14 @@ class _SectionHeader extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         // Section title
-        Text(
-          label,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: colorScheme.onBackground,
-            fontSize: 16,
+        Expanded(
+          child: Text(
+            label,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: colorScheme.onBackground,
+              fontSize: 16,
+            ),
           ),
         ),
       ],

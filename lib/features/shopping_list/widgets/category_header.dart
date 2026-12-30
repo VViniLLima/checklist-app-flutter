@@ -126,8 +126,8 @@ class CategoryHeader extends StatelessWidget {
                   onPressed: onAddItem,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(
-                    minWidth: 44,
-                    minHeight: 44,
+                    minWidth: 48,
+                    minHeight: 48,
                   ),
                   tooltip: 'Adicionar item',
                 ),
@@ -138,7 +138,7 @@ class CategoryHeader extends StatelessWidget {
                   duration: const Duration(milliseconds: 200),
                   child: Icon(
                     Icons.expand_more,
-                    color: colorScheme.onSurface.withOpacity(0.3),
+                    color: colorScheme.onSurfaceVariant,
                     size: 24,
                   ),
                 ),
