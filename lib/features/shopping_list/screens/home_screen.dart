@@ -3,6 +3,7 @@ import 'package:checklist_app/features/shopping_list/screens/send_file_screen.da
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:provider/provider.dart';
+import '../../../config/features.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../auth/widgets/user_avatar_widget.dart';
 import '../state/shopping_list_controller.dart';
@@ -233,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
 
                     // 6. Upload Section
-                    _buildUploadSection(context),
+                    if (kMealImportEnabled) _buildUploadSection(context),
                   ],
                 ),
               ),
@@ -365,7 +366,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      DateFormat('MMM d, y', 'pt_BR').format(now),
+                      DateFormat("d 'de' MMM 'de' y", 'pt_BR').format(now),
                       style: textTheme.bodySmall?.copyWith(
                         color: Colors.white.withOpacity(0.6),
                       ),

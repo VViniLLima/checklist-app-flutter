@@ -25,7 +25,7 @@ class _MainScreenState extends State<MainScreen> {
   final List<Widget> _screens = [
     const HomeScreen(),
     const ListsScreen(),
-    const Center(child: Text('Add Item Proxy')),
+    const SizedBox.shrink(), // posição do botão central
     const SearchScreen(),
     const HistoryScreen(),
   ];
@@ -179,39 +179,6 @@ class _MainScreenState extends State<MainScreen> {
         ),
         extendBody:
             true, // Allows the body to go behind the transparent/floating nav bar
-      ),
-    );
-  }
-}
-
-class PlaceholderScreen extends StatelessWidget {
-  final String title;
-  final IconData icon;
-
-  const PlaceholderScreen({super.key, required this.title, required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final textTheme = theme.textTheme;
-
-    return Scaffold(
-      appBar: AppBar(title: Text(title), backgroundColor: Colors.transparent),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 80, color: colorScheme.onSurface.withOpacity(0.1)),
-            const SizedBox(height: 16),
-            Text(
-              '$title Screen',
-              style: textTheme.titleLarge?.copyWith(
-                color: colorScheme.onSurface.withOpacity(0.5),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

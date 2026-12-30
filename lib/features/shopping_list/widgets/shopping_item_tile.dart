@@ -229,7 +229,7 @@ class ShoppingItemTile extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
-              title: const Text('Edit'),
+              title: const Text('Editar'),
               onTap: () {
                 Navigator.pop(context);
                 onEdit();
@@ -237,7 +237,7 @@ class ShoppingItemTile extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.move_to_inbox_outlined),
-              title: const Text('Move'),
+              title: const Text('Mover'),
               onTap: () {
                 Navigator.pop(context);
                 onMove?.call();
@@ -245,7 +245,7 @@ class ShoppingItemTile extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.copy_outlined),
-              title: const Text('Copy'),
+              title: const Text('Copiar'),
               onTap: () {
                 Navigator.pop(context);
                 onCopy?.call();
@@ -253,7 +253,7 @@ class ShoppingItemTile extends StatelessWidget {
             ),
             ListTile(
               leading: Icon(Icons.delete_outline, color: colorScheme.error),
-              title: Text('Delete', style: TextStyle(color: colorScheme.error)),
+              title: Text('Excluir', style: TextStyle(color: colorScheme.error)),
               onTap: () {
                 Navigator.pop(context);
                 onDelete();

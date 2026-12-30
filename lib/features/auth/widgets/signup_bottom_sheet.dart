@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:provider/provider.dart';
+import '../../about/screens/privacy_screen.dart';
 import '../../shopping_list/screens/main_screen.dart';
 import '../state/auth_controller.dart';
 import 'login_bottom_sheet.dart';
@@ -19,6 +21,10 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _termsAccepted = false;
+  late final _privacyTap = TapGestureRecognizer()
+    ..onTap = () => Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const PrivacyScreen()));
   bool _obscurePassword = true;
   bool _isVisible = false;
 
@@ -35,16 +41,11 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
 
   @override
   void dispose() {
+    _privacyTap.dispose();
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
-  }
-
-  void _showComingSoon() {
-    ScaffoldMessenger.of(
-      widget.parentContext,
-    ).showSnackBar(const SnackBar(content: Text('Coming soon')));
   }
 
   Future<void> _submit() async {
@@ -53,7 +54,11 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
     }
     if (!_termsAccepted) {
       ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-        const SnackBar(content: Text('Aceite os termos para continuar')),
+        const SnackBar(
+          content: Text(
+            'Marque que concorda com o uso dos dados para continuar',
+          ),
+        ),
       );
       return;
     }
@@ -234,23 +239,19 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                               ),
                               children: [
                                 const TextSpan(
-                                  text: 'Concordo com o processamento de ',
+                                  text:
+                                      'Li e concordo com o uso dos meus '
+                                      'dados descrito em ',
                                 ),
                                 TextSpan(
-                                  text: 'dados pessoais',
+                                  text: 'Privacidade',
+                                  recognizer: _privacyTap,
                                   style: TextStyle(
                                     color: colorScheme.primary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                const TextSpan(text: ' e aceito os '),
-                                TextSpan(
-                                  text: 'Termos de Uso',
-                                  style: TextStyle(
-                                    color: colorScheme.primary,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
+                                const TextSpan(text: '.'),
                               ],
                             ),
                           ),
@@ -289,61 +290,6 @@ class _SignupBottomSheetState extends State<SignupBottomSheet> {
                           );
                         },
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Divider(
-                            color: colorScheme.onSurface.withOpacity(0.2),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Ou cadastre-se com',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurface.withOpacity(0.6),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Divider(
-                            color: colorScheme.onSurface.withOpacity(0.2),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _showComingSoon,
-                            icon: const Icon(Icons.g_translate),
-                            label: const Text('Google'),
-                            style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _showComingSoon,
-                            icon: const Icon(Icons.apple),
-                            label: const Text('Apple'),
-                            style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                     const SizedBox(height: 24),
                     Center(

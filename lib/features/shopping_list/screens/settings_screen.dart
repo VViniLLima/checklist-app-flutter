@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_controller.dart';
+import '../../about/screens/about_screen.dart';
+import '../../about/screens/privacy_screen.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../auth/widgets/user_avatar_widget.dart';
 import '../../profile/screens/edit_profile_screen.dart';
@@ -143,35 +145,20 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 24),
-              _SectionLabel(label: 'Conta'),
-              const SizedBox(height: 8),
-              _SettingsCard(
-                children: [
-                  // _SettingsTile(
-                  //   icon: Icons.person_outline,
-                  //   label: 'Perfil',
-                  //   onTap: () {},
-                  // ),
-                  if (hasGuestLists)
+              if (hasGuestLists) ...[
+                _SectionLabel(label: 'Conta'),
+                const SizedBox(height: 8),
+                _SettingsCard(
+                  children: [
                     _SettingsTile(
                       icon: Icons.drive_file_move_outline,
                       label: 'Levar listas para a conta',
                       onTap: () => askAboutGuestLists(context),
                     ),
-                  _SettingsTile(
-                    icon: Icons.credit_card_outlined,
-                    label: 'Pagamento',
-                    onTap: () {},
-                    enabled: isAuthenticated,
-                  ),
-                  _SettingsTile(
-                    icon: Icons.notifications_none_outlined,
-                    label: 'Notificações',
-                    onTap: () {},
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
               _SectionLabel(label: 'Preferências'),
               const SizedBox(height: 8),
               _SettingsCard(
@@ -203,24 +190,23 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              _SectionLabel(label: 'Suporte'),
+              _SectionLabel(label: 'Informações'),
               const SizedBox(height: 8),
               _SettingsCard(
                 children: [
                   _SettingsTile(
-                    icon: Icons.help_outline,
-                    label: 'Central de ajuda',
-                    onTap: () {},
-                  ),
-                  _SettingsTile(
                     icon: Icons.info_outline,
                     label: 'Sobre o app',
-                    onTap: () {},
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const AboutScreen()),
+                    ),
                   ),
                   _SettingsTile(
                     icon: Icons.shield_outlined,
                     label: 'Privacidade',
-                    onTap: () {},
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const PrivacyScreen()),
+                    ),
                   ),
                 ],
               ),
@@ -341,7 +327,6 @@ class _SettingsTile extends StatelessWidget {
     this.onTap,
     this.iconColor,
     this.textColor,
-    this.enabled = true,
   });
 
   final IconData icon;
@@ -350,13 +335,12 @@ class _SettingsTile extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? iconColor;
   final Color? textColor;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    final tile = ListTile(
+    return ListTile(
       leading: CircleAvatar(
         radius: 20,
         backgroundColor:
@@ -373,27 +357,11 @@ class _SettingsTile extends StatelessWidget {
       trailing:
           trailing ??
           Icon(
-            enabled ? Icons.chevron_right : Icons.lock_outline,
+            Icons.chevron_right,
             size: 20,
             color: textColor ?? colorScheme.onSurfaceVariant,
           ),
-      onTap: enabled
-          ? onTap
-          : () {
-              // Show message when disabled option is tapped
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Faça login para acessar esta opção'),
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
+      onTap: onTap,
     );
-
-    if (!enabled) {
-      return Opacity(opacity: 0.4, child: tile);
-    }
-
-    return tile;
   }
 }

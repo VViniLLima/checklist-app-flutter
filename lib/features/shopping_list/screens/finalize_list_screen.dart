@@ -207,7 +207,7 @@ class _FinalizeListScreenState extends State<FinalizeListScreen> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      DateFormat('MM/dd/yyyy').format(_selectedDate),
+                      DateFormat('dd/MM/yyyy').format(_selectedDate),
                       style: textTheme.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w500,
                       ),

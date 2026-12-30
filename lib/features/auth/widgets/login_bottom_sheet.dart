@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../shopping_list/screens/main_screen.dart';
 import '../state/auth_controller.dart';
+import 'signup_bottom_sheet.dart';
 
 class LoginBottomSheet extends StatefulWidget {
   const LoginBottomSheet({super.key, required this.parentContext});
@@ -16,7 +17,6 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _rememberMe = false;
   bool _obscurePassword = true;
 
   @override
@@ -24,12 +24,6 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
-  }
-
-  void _showComingSoon() {
-    ScaffoldMessenger.of(
-      widget.parentContext,
-    ).showSnackBar(const SnackBar(content: Text('Coming soon')));
   }
 
   Future<void> _submit() async {
@@ -206,32 +200,7 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Checkbox(
-                      value: _rememberMe,
-                      onChanged: (value) {
-                        setState(() {
-                          _rememberMe = value ?? false;
-                        });
-                      },
-                    ),
-                    Expanded(
-                      child: Text(
-                        'Lembrar-me',
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: _showComingSoon,
-                      child: const Text('Esqueceu a senha?'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 16),
                 SizedBox(
                   height: 52,
                   child: Consumer<AuthController>(
@@ -305,20 +274,6 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _showComingSoon,
-                        icon: const Icon(Icons.apple),
-                        label: const Text('Apple'),
-                        style: OutlinedButton.styleFrom(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -335,7 +290,10 @@ class _LoginBottomSheetState extends State<LoginBottomSheet> {
                         ),
                       ),
                       GestureDetector(
-                        onTap: _showComingSoon,
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          showSignupBottomSheet(widget.parentContext);
+                        },
                         child: Text(
                           'Cadastre-se',
                           overflow: TextOverflow.ellipsis,

@@ -25,7 +25,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **3.2** | Combinação de alterações entre aparelhos | Conflitos | G | ✅ |
 | **3.3** | Listas de visitante levadas para a conta | Listas "somem" no login | M | ✅ |
 | **3.4** | Status da sincronização na tela | Falhas invisíveis | P | ✅ |
-| **4.1** | Interface sem botões mortos e em português | Telas parciais | P | ⬜ |
+| **4.1** | Interface sem botões mortos e em português | Telas parciais | P | ✅ |
 | **4.2** | Recuperação de senha e cadastro com Google | Login parcial | M | ⬜ |
 | **4.3** | Ações do item mais fáceis de achar | F3 | P | ⬜ |
 | **4.4** | Adição rápida de itens | Digitação repetitiva | M | ⬜ |
@@ -201,6 +201,11 @@ O que o esquema mostrou:
 - Traduzir "Edit", "Move", "Copy", "Delete" e "Coming soon".
 - Ocultar a importação de plano alimentar enquanto a IA estiver adiada, mantendo o código.
 - **Pronto quando:** todo botão visível faz algo e todo texto está em português.
+- **Resultado (30/12/2026):** feito, com 158 testes passando. Conferido no aparelho na versão 1.0.5.
+  - Também corrigidos: "Cadastre-se" no login, que não abria o cadastro; a data da finalização, que estava em mês/dia; e o calendário do sistema, que aparecia em inglês.
+  - "Lembrar-me" saiu, porque não tinha efeito: a sessão sempre é mantida. O aceite do cadastro aponta para a tela de Privacidade, já que não há Termos de Uso.
+  - "Esqueceu a senha?" e o Google do cadastro ficam ocultos até o 4.2.
+  - **Antes de publicar:** acrescentar um contato à tela de Privacidade e permitir excluir a conta.
 
 ### 4.2 Completar o acesso à conta
 
@@ -248,4 +253,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-O 3.2 está concluído e conferido com dois aparelhos. A fase 3 está concluída e conferida com dois aparelhos. Seguir para o **4.1**: interface sem botões mortos e em português.
+A fase 3 está concluída e conferida com dois aparelhos. O 4.1 está concluído e conferido no aparelho. Seguir para o **4.2**: completar o acesso à conta.

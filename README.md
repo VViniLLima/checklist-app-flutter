@@ -72,12 +72,9 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 
 | Área | O que já existe | O que falta |
 |---|---|---|
-| **Importação do plano alimentar** | Seleção e envio do PDF, escolha das refeições, remoção de itens repetidos e criação da lista com categorias | O serviço de extração não está neste repositório e o endereço é um IP de rede local fixo no código. As quantidades do plano são ignoradas (todo item entra como 1 und), e os itens não são marcados com origem `llm` |
-| **Formatos de arquivo** | PDF | A tela inicial anuncia DOC, DOCX e Excel, que não são aceitos |
+| **Importação do plano alimentar** | Seleção e envio do PDF, escolha das refeições, remoção de itens repetidos e criação da lista com categorias (acesso oculto por `kMealImportEnabled`, em `lib/config/features.dart`) | O serviço de extração não está neste repositório e o endereço é um IP de rede local fixo no código. As quantidades do plano são ignoradas (todo item entra como 1 und), e os itens não são marcados com origem `llm` |
 | **Sincronização** | Envio com fila e leitura da nuvem ao abrir, ao entrar na conta e ao puxar a tela, combinando alterações de vários aparelhos | Não atualiza em tempo real |
-| **Login** | E-mail/senha e Google (na tela de entrada) | "Esqueceu a senha?", Apple e o botão Google do cadastro mostram "Coming soon" |
-| **Configurações** | Perfil, tema e sessão | Pagamento, Notificações, Central de ajuda, Sobre e Privacidade não têm ação |
-| **Idioma** | Interface em português | O menu do item ("Edit", "Move", "Copy", "Delete") e alguns avisos estão em inglês |
+| **Login** | E-mail/senha e Google (na tela de entrada) | Recuperar a senha e cadastrar-se com o Google, ocultos até existirem |
 
 ## Problemas conhecidos
 
@@ -240,11 +237,17 @@ O projeto tem pastas para Android, iOS, web, Linux, macOS e Windows. O retorno d
 flutter test
 ```
 
+**Depois de mudar a versão de um pacote**, apague o cache dos testes antes de rodá-los. Com o cache antigo, o compilador do Dart pode consumir toda a memória e derrubar outros programas:
+
+```bash
+rm -rf build/test_cache
+```
+
 ```bash
 flutter analyze
 ```
 
-Situação em 29/12/2026: **os 153 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 30/12/2026: **os 158 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 
