@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/currency.dart';
 import '../models/shopping_item.dart';
 
 /// Widget que exibe um item individual da lista de compras
@@ -8,6 +9,9 @@ import '../models/shopping_item.dart';
 /// - Texto fica tachado (line-through)
 /// - Background fica mais claro (indicando "concluído")
 /// - Item é automaticamente reordenado para o fim (via controller)
+///
+/// Tocar no item abre a edição. O botão de três pontos e o toque longo abrem o
+/// menu com todas as ações; arrastar para os lados conclui ou exclui.
 class ShoppingItemTile extends StatelessWidget {
   final ShoppingItem item;
   final VoidCallback onToggleCheck;
@@ -103,7 +107,8 @@ class ShoppingItemTile extends StatelessWidget {
         ),
       ),
       child: InkWell(
-        onLongPress: () => _showLongPressMenu(context),
+        onTap: onEdit,
+        onLongPress: () => _showMenu(context),
         borderRadius: BorderRadius.circular(12),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 300),
@@ -177,7 +182,7 @@ class ShoppingItemTile extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Text(
-                      'R\$ ${item.totalValue.toStringAsFixed(2)}',
+                      formatCurrency(item.totalValue),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: item.isChecked
@@ -188,12 +193,12 @@ class ShoppingItemTile extends StatelessWidget {
                   ),
                 IconButton(
                   icon: Icon(
-                    Icons.edit_outlined,
+                    Icons.more_vert,
                     size: 20,
-                    color: colorScheme.onSurface.withOpacity(0.2),
+                    color: colorScheme.onSurface.withOpacity(0.6),
                   ),
-                  onPressed: onEdit,
-                  tooltip: 'Editar item',
+                  onPressed: () => _showMenu(context),
+                  tooltip: 'Ações do item',
                 ),
               ],
             ),
@@ -203,7 +208,7 @@ class ShoppingItemTile extends StatelessWidget {
     );
   }
 
-  void _showLongPressMenu(BuildContext context) {
+  void _showMenu(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
@@ -212,54 +217,82 @@ class ShoppingItemTile extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
+      // Rola se o texto grande do aparelho não couber na tela
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colorScheme.outline.withOpacity(0.3),
-                  borderRadius: BorderRadius.circular(2),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colorScheme.outline.withOpacity(0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Editar'),
-              onTap: () {
-                Navigator.pop(context);
-                onEdit();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.move_to_inbox_outlined),
-              title: const Text('Mover'),
-              onTap: () {
-                Navigator.pop(context);
-                onMove?.call();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.copy_outlined),
-              title: const Text('Copiar'),
-              onTap: () {
-                Navigator.pop(context);
-                onCopy?.call();
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.delete_outline, color: colorScheme.error),
-              title: Text('Excluir', style: TextStyle(color: colorScheme.error)),
-              onTap: () {
-                Navigator.pop(context);
-                onDelete();
-              },
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Text(
+                  item.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              ListTile(
+                leading: Icon(
+                  item.isChecked
+                      ? Icons.radio_button_unchecked
+                      : Icons.check_circle_outline,
+                ),
+                title: Text(item.isChecked ? 'Desmarcar' : 'Concluir'),
+                onTap: () {
+                  Navigator.pop(context);
+                  onToggleCheck();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Editar'),
+                onTap: () {
+                  Navigator.pop(context);
+                  onEdit();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.move_to_inbox_outlined),
+                title: const Text('Mover'),
+                onTap: () {
+                  Navigator.pop(context);
+                  onMove?.call();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.copy_outlined),
+                title: const Text('Copiar'),
+                onTap: () {
+                  Navigator.pop(context);
+                  onCopy?.call();
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.delete_outline, color: colorScheme.error),
+                title: Text(
+                  'Excluir',
+                  style: TextStyle(color: colorScheme.error),
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  onDelete();
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -27,7 +27,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **3.4** | Status da sincronização na tela | Falhas invisíveis | P | ✅ |
 | **4.1** | Interface sem botões mortos e em português | Telas parciais | P | ✅ |
 | **4.2** | Recuperação de senha e cadastro com Google | Login parcial | M | ✅ |
-| **4.3** | Ações do item mais fáceis de achar | F3 | P | ⬜ |
+| **4.3** | Ações do item mais fáceis de achar | F3 | P | ✅ |
 | **4.4** | Adição rápida de itens | Digitação repetitiva | M | ⬜ |
 | **4.5** | Ordenar e arrastar itens | F1, F2 | M | ⬜ |
 | **4.6** | Validação em aparelho e versão de release | B8 | M | ⬜ |
@@ -224,12 +224,17 @@ O que o esquema mostrou:
 - Incluir "Concluir" ou "Desmarcar" no menu (F3) e um botão visível para abri-lo, hoje acessível só por toque longo.
 - Remover a confirmação ao excluir pelo menu, já que existe "Desfazer".
 - **Pronto quando:** todas as ações do item podem ser feitas sem conhecer gestos.
+- **Resultado (30/12/2026):** feito, com 173 testes passando. Conferido no aparelho na versão 1.0.8.
+  - Tocar no item abre a edição, e o botão de três pontos abre o menu, agora com "Concluir" ou "Desmarcar".
+  - Excluir pelo menu não pede mais confirmação e pode ser desfeito.
+  - Os valores da lista usam vírgula e separador de milhar.
 
 ### 4.4 Agilizar a adição de itens
 
 - Adicionar só pelo nome, com quantidade e preço opcionais.
 - Manter o campo aberto para vários itens em sequência.
 - Sugerir itens já usados, com a última categoria e unidade.
+- Destacar o botão "+" da categoria, hoje quase invisível no tema claro.
 - **Pronto quando:** é possível adicionar cinco itens sem fechar e reabrir o formulário.
 
 ### 4.5 Ordenar itens (F1, F2)
@@ -258,4 +263,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-A fase 3 está concluída e conferida com dois aparelhos. O 4.2 está concluído e conferido no aparelho. Seguir para o **4.3**: facilitar as ações do item.
+A fase 3 está concluída e conferida com dois aparelhos. O 4.3 está concluído e conferido no aparelho. Seguir para o **4.4**: agilizar a adição de itens.

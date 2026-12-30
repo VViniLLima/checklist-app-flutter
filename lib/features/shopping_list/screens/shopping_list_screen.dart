@@ -9,6 +9,7 @@ import '../widgets/cloud_refresh.dart';
 import '../widgets/shopping_list_summary_card.dart';
 import '../widgets/quantity_stepper.dart';
 import '../models/shopping_item.dart';
+import '../../../core/utils/currency.dart';
 
 /// Tela principal da lista de compras
 ///
@@ -169,21 +170,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                             context,
                                             itemId: itemId,
                                           ),
-                                      onDeleteItem: (itemId) => _confirmDelete(
-                                        context,
-                                        'Deseja remover este item?',
-                                        () {
-                                          final item = controller.allItems
-                                              .firstWhere(
-                                                (i) => i.id == itemId,
-                                              );
-                                          _performDeleteWithSnackBar(
-                                            context,
-                                            controller,
-                                            item,
-                                          );
-                                        },
-                                      ),
+                                      onDeleteItem: (itemId) {
+                                        final item = controller.allItems
+                                            .firstWhere((i) => i.id == itemId);
+                                        _performDeleteWithSnackBar(
+                                          context,
+                                          controller,
+                                          item,
+                                        );
+                                      },
                                       onSwipeComplete: (item) =>
                                           controller.markItemChecked(item.id),
                                       onSwipeDelete: (item) =>
@@ -275,22 +270,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                               context,
                                               itemId: itemId,
                                             ),
-                                        onDeleteItem: (itemId) =>
-                                            _confirmDelete(
-                                              context,
-                                              'Deseja remover este item?',
-                                              () {
-                                                final item = controller.allItems
-                                                    .firstWhere(
-                                                      (i) => i.id == itemId,
-                                                    );
-                                                _performDeleteWithSnackBar(
-                                                  context,
-                                                  controller,
-                                                  item,
-                                                );
-                                              },
-                                            ),
+                                        onDeleteItem: (itemId) {
+                                          final item = controller.allItems
+                                              .firstWhere(
+                                                (i) => i.id == itemId,
+                                              );
+                                          _performDeleteWithSnackBar(
+                                            context,
+                                            controller,
+                                            item,
+                                          );
+                                        },
                                         onSwipeComplete: (item) =>
                                             controller.markItemChecked(item.id),
                                         onSwipeDelete: (item) =>
@@ -1044,7 +1034,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                             ),
                           ),
                           Text(
-                            'R\$ ${previewTotal.toStringAsFixed(2)}',
+                            formatCurrency(previewTotal),
                             style: theme.textTheme.headlineSmall?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: previewTotal > 0
@@ -1181,39 +1171,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Cancelar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Exibe confirmação antes de deletar
-  void _confirmDelete(
-    BuildContext context,
-    String message,
-    VoidCallback onConfirm,
-  ) {
-    final theme = Theme.of(context);
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Confirmar'),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancelar'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              onConfirm();
-              Navigator.of(context).pop();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: theme.colorScheme.error,
-              foregroundColor: theme.colorScheme.onError,
-            ),
-            child: const Text('Remover'),
           ),
         ],
       ),

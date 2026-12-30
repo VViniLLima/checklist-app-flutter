@@ -50,7 +50,8 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 - Cálculo do total com conversão entre mg/g/kg e ml/L.
 - Marcar pelo checkbox ou arrastando para a direita. Itens marcados vão para o fim.
 - Excluir pelo menu ou arrastando para a esquerda, com opção de desfazer.
-- Mover ou copiar para outra categoria pelo menu de toque longo.
+- Mover ou copiar para outra categoria.
+- Todas as ações no menu de três pontos do item. Tocar no item abre a edição.
 - Totais "Estimado" e "No carrinho".
 
 ### Finalização e histórico
@@ -91,7 +92,6 @@ Itens do planejamento inicial que ainda não existem no código.
 
 - **F1.** Ordenação dos itens por categoria (A-Z, Z-A, mais novos, mais antigos).
 - **F2.** Reordenar itens por arrastar.
-- **F3.** Opção "Concluir" no menu do item.
 - **F4.** Exibição das categorias lado a lado (estilo kanban), ainda a validar.
 
 ### Plano alimentar e IA
@@ -128,7 +128,7 @@ O foco atual é a sincronização com o Supabase e a facilidade de uso. O passo 
 | **1. Estabilizar** | Correções locais e testes | B1, B10 e B11 (corrigidos) |
 | **2. Enviar com segurança** | Esquema do banco, IDs, fila e finalização | B2 a B7, B12 e B13 (corrigidos) |
 | **3. Ler da nuvem** | Listas em qualquer aparelho, conflitos e status | Sincronização parcial |
-| **4. Facilitar o uso** | Acesso à conta, ações do item, adição rápida e ordenação | B8, F1 a F3, login e configurações parciais |
+| **4. Facilitar o uso** | Acesso à conta, ações do item, adição rápida e ordenação | B8, F1 e F2 |
 | **Depois** | Importação com IA, inventário, compartilhamento, publicação e monetização | B9, F4 a F17 |
 
 ## Arquitetura
@@ -246,7 +246,7 @@ rm -rf build/test_cache
 flutter analyze
 ```
 
-Situação em 30/12/2026: **os 168 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 30/12/2026: **os 173 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 

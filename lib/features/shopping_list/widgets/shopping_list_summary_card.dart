@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/shopping_list_controller.dart';
+import '../../../core/utils/currency.dart';
 
 /// Widget compacto do cartão de resumo da lista de compras
 /// Optimizado para telas pequenas com layout de duas linhas
@@ -137,7 +138,7 @@ class ShoppingListSummaryCard extends StatelessWidget {
           ),
         ),
         Text(
-          'R\$ ${value.toStringAsFixed(2)}',
+          formatCurrency(value),
           style: TextStyle(
             color: Colors.white,
             fontSize: 15,
