@@ -14,7 +14,10 @@ String describeOperation(
   return switch (op.type) {
     PendingOperationType.createList => 'Criar a lista$quoted',
     PendingOperationType.renameList => 'Renomear a lista para$quoted',
-    PendingOperationType.updateList => 'Mudar o favorito da lista$quoted',
+    PendingOperationType.updateList =>
+      payload.containsKey('ordenacao')
+          ? 'Mudar a ordem dos itens da lista$quoted'
+          : 'Mudar o favorito da lista$quoted',
     PendingOperationType.finalizeList => 'Finalizar a lista$quoted',
     PendingOperationType.deleteList => 'Excluir uma lista',
     PendingOperationType.createCategory => 'Criar a categoria$quoted',

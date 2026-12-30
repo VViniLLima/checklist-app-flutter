@@ -4,6 +4,7 @@ import 'package:checklist_app/features/shopping_list/data/cloud_account.dart';
 import 'package:checklist_app/features/shopping_list/data/shopping_repository.dart';
 import 'package:checklist_app/features/shopping_list/data/sync_queue_repository.dart';
 import 'package:checklist_app/features/shopping_list/models/category.dart';
+import 'package:checklist_app/features/shopping_list/models/item_sort.dart';
 import 'package:checklist_app/features/shopping_list/models/shopping_item.dart';
 import 'package:checklist_app/features/shopping_list/models/shopping_list.dart';
 import 'package:checklist_app/features/shopping_list/screens/lists_screen.dart';
@@ -416,6 +417,38 @@ void main() {
       );
       expect(database.categories[fromA.id]!['cor_hex'], '#10B981');
       await expectSame({'Banana', 'Sal', 'Sabão', 'Uva', 'Esponja'});
+    });
+
+    test('Ordem dos itens é a mesma nos dois aparelhos', () async {
+      List<String> names() => [
+        for (final i in controller.getItemsByCategory(categoryId)) i.name,
+      ];
+      await prepare();
+      await controller.addItem('Abacaxi', categoryId);
+      await controller.setItemSort(ItemSort.nameAsc);
+      expect(names(), ['Abacaxi', 'Banana', 'Sal']);
+
+      await goToA();
+      expect(names(), ['Banana', 'Sal']);
+      await goToB();
+      await goToA();
+      expect(controller.itemSort, ItemSort.nameAsc);
+      expect(names(), ['Abacaxi', 'Banana', 'Sal']);
+
+      await controller.setItemSort(ItemSort.manual);
+      await controller.reorderItem(itemsByName()['Sal']!.id, 0);
+      await controller.setItemSort(ItemSort.newest);
+      await goToB();
+      expect(controller.itemSort, ItemSort.newest);
+      // A ordem manual feita em A é recuperada em B
+      await controller.setItemSort(ItemSort.manual);
+      expect(names(), ['Sal', 'Abacaxi', 'Banana']);
+      await controller.addItem('Uva', categoryId);
+      expect(names().last, 'Uva');
+      await goToA();
+      await controller.refreshFromCloud();
+      expect(names(), ['Sal', 'Abacaxi', 'Banana', 'Uva']);
+      expect(await queue.loadQueue(), isEmpty);
     });
 
     test('Categoria repetida é unida sem reabrir o app', () async {

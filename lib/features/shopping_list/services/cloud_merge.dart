@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import '../data/cloud_account.dart';
 import '../data/list_content_copy.dart';
 import '../models/category.dart';
+import '../models/item_sort.dart';
 import '../models/pending_operation.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
@@ -164,7 +165,10 @@ class _Merge {
         lists[listId] = list.copyWith(name: op.payload['newName'] as String);
       case PendingOperationType.updateList:
         lists[listId] = list.copyWith(
-          isFavorite: op.payload['favorita'] as bool,
+          isFavorite: op.payload['favorita'] as bool?,
+          itemSort: op.payload.containsKey('ordenacao')
+              ? ItemSort.fromCode(op.payload['ordenacao'])
+              : null,
         );
       case PendingOperationType.finalizeList:
         lists[listId] = list.copyWith(
@@ -262,6 +266,7 @@ class _Merge {
     createdAt: list.createdAt,
     lastModifiedAt: list.lastModifiedAt,
     isFavorite: list.isFavorite,
+    itemSort: list.itemSort,
   );
 
   static Category _updatedCategory(Category category, Row payload) {

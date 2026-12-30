@@ -29,7 +29,7 @@ Criado em 28/12/2026. Os códigos B1 a B13 e F1 a F3 são os mesmos do [README](
 | **4.2** | Recuperação de senha e cadastro com Google | Login parcial | M | ✅ |
 | **4.3** | Ações do item mais fáceis de achar | F3 | P | ✅ |
 | **4.4** | Adição rápida de itens | Digitação repetitiva | M | ✅ |
-| **4.5** | Ordenar e arrastar itens | F1, F2 | M | ⬜ |
+| **4.5** | Ordenar e arrastar itens | F1, F2 | M | ✅ |
 | **4.6** | Validação em aparelho e versão de release | B8 | M | ⬜ |
 
 ## Fase 1: estabilizar o que já existe
@@ -247,10 +247,15 @@ O que o esquema mostrou:
 - Oferecer A-Z, Z-A, mais novos, mais antigos e ordem manual por arrastar, mantendo os marcados no fim.
 - Salvar e sincronizar a escolha.
 - **Pronto quando:** a ordem se mantém ao reabrir o app e em outro aparelho.
+- **Resultado (30/12/2026):** feito, com 189 testes passando. A [migração 007](../database/migrations/007_ordenacao_dos_itens.sql) foi aplicada, e a sincronização foi conferida na versão 1.0.11.
+  - A escolha vale por lista e acompanha a cópia dela. Os marcados ficam sempre no fim.
+  - A ordem manual é recuperada depois de usar outra. Para isso, as posições dela começam em 100000 na coluna `ordem`.
+  - O menu do item tem "Subir" e "Descer" na ordem manual, sem depender de arrastar.
+  - Limite: ao arrastar em uma categoria maior que a tela, ela não rola sozinha.
 
 ### 4.6 Validar em uso real (B8)
 
-- Declarar a permissão `INTERNET` no manifesto principal e gerar uma versão de release.
+- ~~Declarar a permissão `INTERNET` no manifesto principal e gerar uma versão de release.~~ Feito no passo 3.1.
 - Fazer uma compra completa no aparelho, incluindo perda de sinal no mercado.
 - Conferir textos grandes, tema escuro e leitor de tela.
 - **Pronto quando:** o roteiro completo passa na versão de release.
@@ -268,4 +273,4 @@ Se não houver objeção, seguimos com a recomendação.
 
 ## Próximo passo
 
-A fase 3 está concluída e conferida com dois aparelhos. O 4.4 está concluído e conferido no aparelho. Seguir para o **4.5**: ordenar os itens.
+A fase 3 está concluída e conferida com dois aparelhos. O 4.5 está concluído. Seguir para o **4.6**: validar em uso real.

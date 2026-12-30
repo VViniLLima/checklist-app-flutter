@@ -39,6 +39,7 @@ PendingOperation createListOperation(
   'name': list.name,
   'origem': origem,
   'favorita': list.isFavorite,
+  'ordenacao': list.itemSort.code,
 });
 
 /// Cria a categoria no banco com o mesmo ID usado no aparelho.

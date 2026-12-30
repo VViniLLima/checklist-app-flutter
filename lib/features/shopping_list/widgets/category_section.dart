@@ -22,6 +22,10 @@ class CategorySection extends StatelessWidget {
   final Function(String itemId) onEditItem;
   final Function(String itemId)? onMoveItem;
   final Function(String itemId)? onCopyItem;
+
+  /// Leva um item para outra posição entre os não marcados. Nulo se a ordem não
+  /// for manual.
+  final void Function(String itemId, int newIndex)? onReorderItem;
   final Function(ShoppingItem item) onSwipeComplete;
   final Function(ShoppingItem item) onSwipeDelete;
   final bool showDragHandle;
@@ -43,6 +47,7 @@ class CategorySection extends StatelessWidget {
     required this.onDeleteItem,
     this.onMoveItem,
     this.onCopyItem,
+    this.onReorderItem,
     required this.onSwipeComplete,
     required this.onSwipeDelete,
     this.showDragHandle = false,
@@ -98,28 +103,71 @@ class CategorySection extends StatelessWidget {
                             ),
                           ),
                         ]
-                      : items.map((item) {
-                          return ShoppingItemTile(
-                            key:
-                                itemKeys?.putIfAbsent(
-                                  item.id,
-                                  () => GlobalKey(),
-                                ) ??
-                                ValueKey(item.id),
-                            item: item,
-                            onToggleCheck: () => onToggleItemCheck(item.id),
-                            onDelete: () => onDeleteItem(item.id),
-                            onEdit: () => onEditItem(item.id),
-                            onMove: () => onMoveItem?.call(item.id),
-                            onCopy: () => onCopyItem?.call(item.id),
-                            onSwipeComplete: () => onSwipeComplete(item),
-                            onSwipeDelete: () => onSwipeDelete(item),
-                            isHighlighted: highlightedItemId == item.id,
-                          );
-                        }).toList(),
+                      : _buildItems(),
                 ),
         ),
       ],
     );
   }
+
+  List<Widget> _buildItems() {
+    final onReorderItem = this.onReorderItem;
+    if (onReorderItem == null) return [for (final i in items) _buildItem(i)];
+
+    // Os marcados ficam no fim e não podem ser arrastados
+    final unchecked = [
+      for (final item in items)
+        if (!item.isChecked) item,
+    ];
+    return [
+      ReorderableListView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        buildDefaultDragHandles: false,
+        itemCount: unchecked.length,
+        onReorder: (oldIndex, newIndex) => onReorderItem(
+          unchecked[oldIndex].id,
+          // O índice recebido ainda conta o item na posição antiga
+          newIndex > oldIndex ? newIndex - 1 : newIndex,
+        ),
+        itemBuilder: (context, index) {
+          final item = unchecked[index];
+          return _buildItem(
+            item,
+            dragIndex: index,
+            onMoveUp: index == 0
+                ? null
+                : () => onReorderItem(item.id, index - 1),
+            onMoveDown: index == unchecked.length - 1
+                ? null
+                : () => onReorderItem(item.id, index + 1),
+          );
+        },
+      ),
+      for (final item in items)
+        if (item.isChecked) _buildItem(item),
+    ];
+  }
+
+  Widget _buildItem(
+    ShoppingItem item, {
+    int? dragIndex,
+    VoidCallback? onMoveUp,
+    VoidCallback? onMoveDown,
+  }) => ShoppingItemTile(
+    key: itemKeys?.putIfAbsent(item.id, () => GlobalKey()) ?? ValueKey(item.id),
+    item: item,
+    onToggleCheck: () => onToggleItemCheck(item.id),
+    onDelete: () => onDeleteItem(item.id),
+    onEdit: () => onEditItem(item.id),
+    onMove: () => onMoveItem?.call(item.id),
+    onCopy: () => onCopyItem?.call(item.id),
+    onSwipeComplete: () => onSwipeComplete(item),
+    onSwipeDelete: () => onSwipeDelete(item),
+    isHighlighted: highlightedItemId == item.id,
+    dragIndex: dragIndex,
+    onMoveUp: onMoveUp,
+    onMoveDown: onMoveDown,
+  );
 }

@@ -54,6 +54,7 @@ Quem segue uma dieta prescrita por nutricionista precisa converter o plano alime
 - Todas as ações no menu de três pontos do item. Tocar no item abre a edição.
 - Adição de vários itens em sequência, só pelo nome, com sugestões do que já foi usado.
 - Quantidades com até três casas decimais, como 1,5 kg.
+- Ordem dos itens por lista: mais antigos, mais novos, A a Z, Z a A ou manual, arrastando.
 - Totais "Estimado" e "No carrinho".
 
 ### Finalização e histórico
@@ -92,8 +93,6 @@ Itens do planejamento inicial que ainda não existem no código.
 
 ### Listas e itens
 
-- **F1.** Ordenação dos itens por categoria (A-Z, Z-A, mais novos, mais antigos).
-- **F2.** Reordenar itens por arrastar.
 - **F4.** Exibição das categorias lado a lado (estilo kanban), ainda a validar.
 
 ### Plano alimentar e IA
@@ -130,7 +129,7 @@ O foco atual é a sincronização com o Supabase e a facilidade de uso. O passo 
 | **1. Estabilizar** | Correções locais e testes | B1, B10 e B11 (corrigidos) |
 | **2. Enviar com segurança** | Esquema do banco, IDs, fila e finalização | B2 a B7, B12 e B13 (corrigidos) |
 | **3. Ler da nuvem** | Listas em qualquer aparelho, conflitos e status | Sincronização parcial |
-| **4. Facilitar o uso** | Acesso à conta, ações do item, adição rápida e ordenação | B8, F1 e F2 |
+| **4. Facilitar o uso** | Acesso à conta, ações do item, adição rápida e ordenação | B8 |
 | **Depois** | Importação com IA, inventário, compartilhamento, publicação e monetização | B9, F4 a F17 |
 
 ## Arquitetura
@@ -238,7 +237,7 @@ O projeto tem pastas para Android, iOS, web, Linux, macOS e Windows. O retorno d
 flutter test
 ```
 
-**Depois de mudar a versão de um pacote**, apague o cache dos testes antes de rodá-los. Com o cache antigo, o compilador do Dart pode consumir toda a memória e derrubar outros programas:
+**Se os testes travarem em "loading"**, apague o cache deles. Um cache corrompido faz o compilador do Dart consumir toda a memória e pode derrubar outros programas. Isso pode ocorrer depois de mudar a versão de um pacote ou de rodar mais de um `flutter test` ao mesmo tempo:
 
 ```bash
 rm -rf build/test_cache
@@ -248,7 +247,7 @@ rm -rf build/test_cache
 flutter analyze
 ```
 
-Situação em 30/12/2026: **os 182 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
+Situação em 30/12/2026: **os 189 testes passam**. Os testes de sincronização usam conectividade e Supabase simulados, portanto não validam o banco real.
 
 ## Documentação complementar
 

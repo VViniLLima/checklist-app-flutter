@@ -24,6 +24,11 @@ class ShoppingItemTile extends StatelessWidget {
   final VoidCallback onSwipeDelete;
   final bool isHighlighted;
 
+  /// Posição na lista reordenável. Nula se o item não puder ser arrastado.
+  final int? dragIndex;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
+
   const ShoppingItemTile({
     super.key,
     required this.item,
@@ -35,6 +40,9 @@ class ShoppingItemTile extends StatelessWidget {
     required this.onSwipeComplete,
     required this.onSwipeDelete,
     this.isHighlighted = false,
+    this.dragIndex,
+    this.onMoveUp,
+    this.onMoveDown,
   });
 
   @override
@@ -144,6 +152,24 @@ class ShoppingItemTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
             child: Row(
               children: [
+                if (dragIndex case final index?)
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: Semantics(
+                      label: 'Arrastar ${item.name}',
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 12,
+                        ),
+                        child: Icon(
+                          Icons.drag_handle,
+                          size: 22,
+                          color: colorScheme.onSurface.withOpacity(0.6),
+                        ),
+                      ),
+                    ),
+                  ),
                 Checkbox(
                   value: item.isChecked,
                   onChanged: (_) => onToggleCheck(),
@@ -265,6 +291,19 @@ class ShoppingItemTile extends StatelessWidget {
                   onEdit();
                 },
               ),
+              for (final (action, icon, label) in [
+                (onMoveUp, Icons.arrow_upward, 'Subir'),
+                (onMoveDown, Icons.arrow_downward, 'Descer'),
+              ])
+                if (action != null)
+                  ListTile(
+                    leading: Icon(icon),
+                    title: Text(label),
+                    onTap: () {
+                      Navigator.pop(context);
+                      action();
+                    },
+                  ),
               ListTile(
                 leading: const Icon(Icons.move_to_inbox_outlined),
                 title: const Text('Mover'),

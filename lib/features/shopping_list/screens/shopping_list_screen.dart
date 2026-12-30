@@ -8,6 +8,7 @@ import '../widgets/cloud_refresh.dart';
 import '../widgets/shopping_list_summary_card.dart';
 import '../widgets/add_items_sheet.dart';
 import '../widgets/edit_item_sheet.dart';
+import '../models/item_sort.dart';
 import '../models/shopping_item.dart';
 
 /// Tela principal da lista de compras
@@ -178,6 +179,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                           item,
                                         );
                                       },
+                                      onReorderItem:
+                                          controller.itemSort == ItemSort.manual
+                                          ? controller.reorderItem
+                                          : null,
                                       onSwipeComplete: (item) =>
                                           controller.markItemChecked(item.id),
                                       onSwipeDelete: (item) =>
@@ -281,6 +286,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                             item,
                                           );
                                         },
+                                        onReorderItem:
+                                            controller.itemSort ==
+                                                ItemSort.manual
+                                            ? controller.reorderItem
+                                            : null,
                                         onSwipeComplete: (item) =>
                                             controller.markItemChecked(item.id),
                                         onSwipeDelete: (item) =>

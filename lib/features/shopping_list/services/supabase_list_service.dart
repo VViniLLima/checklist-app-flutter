@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/cloud_account.dart';
+import '../models/item_sort.dart';
 
 /// Service responsible for persisting shopping lists in the Supabase database.
 ///
@@ -28,6 +29,7 @@ class SupabaseListService {
     String moeda = 'BRL',
     String origem = 'manual',
     bool favorita = false,
+    String? ordenacao,
   }) async {
     await _client
         .from('listas_do_usuario')
@@ -44,6 +46,8 @@ class SupabaseListService {
             'moeda': moeda,
             'finalizada_em': null,
             if (favorita) 'favorita': true,
+            if (ordenacao != null && ordenacao != ItemSort.oldest.code)
+              'ordenacao': ordenacao,
           },
           onConflict: 'id',
           ignoreDuplicates: true,
@@ -70,6 +74,19 @@ class SupabaseListService {
     throw const PostgrestException(
       message: 'registro inexistente',
       code: '23503',
+    );
+  }
+
+  /// Guarda a ordem escolhida para os itens da lista.
+  ///
+  /// Throws a [PostgrestException] or [Exception] on failure.
+  Future<void> updateListSort(String listId, String ordenacao) async {
+    _requireRow(
+      await _client
+          .from('listas_do_usuario')
+          .update({'ordenacao': ordenacao})
+          .eq('id', listId)
+          .select('id'),
     );
   }
 

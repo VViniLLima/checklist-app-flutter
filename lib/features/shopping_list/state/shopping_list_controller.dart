@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../models/category.dart' as models;
+import '../models/item_sort.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import '../models/pending_operation.dart';
@@ -345,7 +346,7 @@ class ShoppingListController extends ChangeNotifier {
       totalItemsCount == 0 ? 0.0 : checkedItemsCount / totalItemsCount;
 
   /// Retorna itens de uma categoria específica, ordenados conforme regras:
-  /// - Itens NÃO marcados primeiro (ordenados por createdAt)
+  /// - Itens NÃO marcados primeiro (na ordem escolhida em [itemSort])
   /// - Itens marcados no final (ordenados por checkedAt)
   ///
   /// Aceita nulo ou o ID virtual [semCategoriaId] para itens sem categoria.
@@ -358,15 +359,30 @@ class ShoppingListController extends ChangeNotifier {
     return _sortItems(categoryItems);
   }
 
-  /// Aplica regras de ordenação:
-  /// 1. Itens não marcados primeiro (ordem de criação)
-  /// 2. Itens marcados no fim (ordem em que foram marcados)
+  /// Ordem escolhida para os itens da lista aberta.
+  ItemSort get itemSort => activeList?.itemSort ?? ItemSort.oldest;
+
+  /// Itens não marcados na ordem escolhida para a lista, seguidos dos marcados,
+  /// na ordem em que foram marcados.
   List<ShoppingItem> _sortItems(List<ShoppingItem> items) {
     final unchecked = items.where((item) => !item.isChecked).toList();
     final checked = items.where((item) => item.isChecked).toList();
 
-    // Ordena não marcados por data de criação
-    unchecked.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final sort = itemSort;
+    final names = {
+      if (sort == ItemSort.nameAsc || sort == ItemSort.nameDesc)
+        for (final item in unchecked) item.id: normalizeName(item.name),
+    };
+    unchecked.sort((a, b) {
+      final order = switch (sort) {
+        ItemSort.oldest => 0,
+        ItemSort.newest => b.createdAt.compareTo(a.createdAt),
+        ItemSort.nameAsc => names[a.id]!.compareTo(names[b.id]!),
+        ItemSort.nameDesc => names[b.id]!.compareTo(names[a.id]!),
+        ItemSort.manual => a.ordemDb.compareTo(b.ordemDb),
+      };
+      return order != 0 ? order : a.createdAt.compareTo(b.createdAt);
+    });
 
     // Ordena marcados por data em que foram marcados
     checked.sort((a, b) {
@@ -798,6 +814,95 @@ class ShoppingListController extends ChangeNotifier {
     ]);
   }
 
+  // ==================== Ordem dos itens ====================
+
+  /// Posições a partir daqui foram definidas na ordem manual. As menores vêm da
+  /// ordem de criação. A diferença permite recuperar a ordem manual depois de
+  /// usar outra, em qualquer aparelho.
+  static const _manualOrderStart = 100000;
+
+  /// Posição depois de todos os itens da lista aberta.
+  int get _nextItemOrder =>
+      _items.fold(-1, (max, i) => i.ordemDb > max ? i.ordemDb : max) + 1;
+
+  /// Muda a ordem dos itens da lista aberta.
+  ///
+  /// A ordem manual começa com os itens como estão na tela, ou como o usuário os
+  /// deixou da última vez que a usou.
+  Future<void> setItemSort(ItemSort sort) async {
+    final listId = _activeListId;
+    final index = _shoppingLists.indexWhere((list) => list.id == listId);
+    if (listId == null || index == -1 || itemSort == sort) return;
+
+    final positions = <String, int>{};
+    if (sort == ItemSort.manual &&
+        !_items.any((item) => item.ordemDb >= _manualOrderStart)) {
+      for (final categoryId in {for (final item in _items) item.categoryId}) {
+        for (final item in getItemsByCategory(categoryId)) {
+          positions[item.id] = _manualOrderStart + positions.length;
+        }
+      }
+    }
+
+    _shoppingLists[index] = _shoppingLists[index].copyWith(itemSort: sort);
+    final sortOperation = syncOperation(PendingOperationType.updateList, {
+      'listId': listId,
+      'ordenacao': sort.code,
+    });
+    final saving = _repository.saveShoppingLists(
+      _shoppingLists,
+      _userIdentityService.currentOwnerId,
+    );
+    await _applyItemPositions(positions, [sortOperation]);
+    await saving;
+  }
+
+  /// Leva um item não marcado para a posição [newIndex] entre os não marcados da
+  /// categoria dele. Só vale na ordem manual.
+  Future<void> reorderItem(String itemId, int newIndex) async {
+    final item = _items.where((i) => i.id == itemId).firstOrNull;
+    if (item == null || item.isChecked || itemSort != ItemSort.manual) return;
+
+    final items = getItemsByCategory(
+      item.categoryId,
+    ).where((i) => !i.isChecked).toList();
+    var orders = [for (final i in items) i.ordemDb];
+    items.removeWhere((i) => i.id == itemId);
+    items.insert(newIndex.clamp(0, items.length), item);
+
+    // Reaproveita as posições da categoria, para alterar o mínimo de itens. Se
+    // houver repetidas (dois aparelhos ao mesmo tempo), usa posições novas.
+    if (orders.toSet().length != orders.length) {
+      final next = _nextItemOrder;
+      orders = [for (var i = 0; i < orders.length; i++) next + i];
+    }
+    await _applyItemPositions({
+      for (final (index, i) in items.indexed)
+        if (i.ordemDb != orders[index]) i.id: orders[index],
+    });
+  }
+
+  Future<void> _applyItemPositions(
+    Map<String, int> positions, [
+    List<PendingOperation> operations = const [],
+  ]) async {
+    if (positions.isEmpty && operations.isEmpty) return;
+    _items = [
+      for (final item in _items) item.copyWith(ordemDb: positions[item.id]),
+    ];
+    notifyListeners();
+    await _repository.saveItems(_activeListId!, _items);
+    await _sync([
+      ...operations,
+      // Sem 'restaurar': mudar a posição não traz de volta um item excluído
+      for (final MapEntry(key: id, value: order) in positions.entries)
+        syncOperation(PendingOperationType.updateItem, {
+          'itemId': id,
+          'ordem': order,
+        }),
+    ]);
+  }
+
   /// Finaliza uma lista e salva no histórico
   ///
   /// Retorna verdadeiro se o envio ficou esperando a conexão voltar.
@@ -929,6 +1034,7 @@ class ShoppingListController extends ChangeNotifier {
       ownerId: _userIdentityService.currentOwnerId,
       createdAt: now,
       lastModifiedAt: now,
+      itemSort: original.itemSort,
     );
 
     final content = remapListContent(
@@ -1239,7 +1345,7 @@ class ShoppingListController extends ChangeNotifier {
       priceUnit: priceUnit ?? 'und',
       totalValue: totalValue ?? 0.0,
       origem: origem,
-      ordemDb: _items.length,
+      ordemDb: _nextItemOrder,
     );
 
     // --- Optimistic local add ---
@@ -1477,10 +1583,14 @@ class ShoppingListController extends ChangeNotifier {
     final existing = _items[existingIndex];
     if (existing.categoryId == newCategoryId) return; // no-op
 
+    // Na ordem manual, entra no fim da outra categoria
+    final newOrder = itemSort == ItemSort.manual ? _nextItemOrder : null;
+
     _items = _items.map((item) {
       if (item.id == itemId) {
         return item.copyWith(
           categoryId: newCategoryId,
+          ordemDb: newOrder,
           atualizadoEm: DateTime.now(),
         );
       }
@@ -1500,6 +1610,7 @@ class ShoppingListController extends ChangeNotifier {
         // Alterar um item excluído em outro aparelho o traz de volta
         'restaurar': true,
         'categoryId': newCategoryId,
+        'ordem': ?newOrder,
       }),
     ]);
   }
@@ -1531,7 +1642,7 @@ class ShoppingListController extends ChangeNotifier {
       listId: _activeListId,
       isChecked: false,
       origem: ItemOrigem.manual,
-      ordemDb: _items.length,
+      ordemDb: _nextItemOrder,
     );
 
     // --- Optimistic local add ---

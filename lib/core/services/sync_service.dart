@@ -484,6 +484,7 @@ class SyncService extends ChangeNotifier {
       name: payload['name'] as String,
       origem: payload['origem'] as String? ?? 'manual',
       favorita: payload['favorita'] as bool? ?? false,
+      ordenacao: payload['ordenacao'] as String?,
     );
     debugPrint('SyncService: Created list $id');
   }
@@ -501,10 +502,13 @@ class SyncService extends ChangeNotifier {
   /// Processes an updateList operation.
   Future<void> _processUpdateList(PendingOperation operation) async {
     final payload = operation.payload;
-    await _supabaseService.updateListFavorite(
-      payload['listId'] as String,
-      payload['favorita'] as bool,
-    );
+    final listId = payload['listId'] as String;
+    if (payload['favorita'] case final bool favorita) {
+      await _supabaseService.updateListFavorite(listId, favorita);
+    }
+    if (payload['ordenacao'] case final String ordenacao) {
+      await _supabaseService.updateListSort(listId, ordenacao);
+    }
   }
 
   /// Processes a finalizeList operation.

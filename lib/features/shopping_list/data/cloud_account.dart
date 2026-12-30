@@ -1,4 +1,5 @@
 import '../models/category.dart';
+import '../models/item_sort.dart';
 import '../models/shopping_item.dart';
 import '../models/shopping_list.dart';
 import 'list_content_copy.dart';
@@ -86,6 +87,7 @@ class CloudAccount {
           : _latest(updatedAt, lastItemChange),
       isCompleted: row['status'] == 'finalizada',
       isFavorite: row['favorita'] as bool? ?? false,
+      itemSort: ItemSort.fromCode(row['ordenacao']),
       purchaseLocation: purchase?['local_compra'] as String?,
       // Data sem horário: não converter o fuso, para não mudar o dia
       purchaseDate: purchase == null

@@ -735,6 +735,7 @@ class MockSupabaseListService {
     String moeda = 'BRL',
     String origem = 'manual',
     bool favorita = false,
+    String? ordenacao,
   }) async {
     insertListCalled = true;
     lastUserId = userId;

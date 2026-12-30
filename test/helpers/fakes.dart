@@ -161,6 +161,7 @@ class FakeDatabase implements SupabaseListService {
     String moeda = 'BRL',
     String origem = 'manual',
     bool favorita = false,
+    String? ordenacao,
   }) async {
     _begin();
     _require(!refusedNames.contains(name), 'recusado', '23514');
@@ -176,6 +177,7 @@ class FakeDatabase implements SupabaseListService {
         'nome': name,
         'origem': origem,
         'favorita': favorita,
+        'ordenacao': ordenacao ?? 'mais_antigos',
         'status': 'ativa',
       }),
     );
@@ -413,6 +415,14 @@ class FakeDatabase implements SupabaseListService {
     _begin();
     _require(lists.containsKey(listId), 'registro inexistente');
     lists[listId]!['favorita'] = favorita;
+    _end();
+  }
+
+  @override
+  Future<void> updateListSort(String listId, String ordenacao) async {
+    _begin();
+    _require(lists.containsKey(listId), 'registro inexistente');
+    lists[listId]!['ordenacao'] = ordenacao;
     _end();
   }
 

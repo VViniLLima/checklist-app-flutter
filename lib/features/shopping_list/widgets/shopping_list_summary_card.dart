@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/shopping_list_controller.dart';
 import '../../../core/utils/currency.dart';
+import 'item_sort_sheet.dart';
 
 /// Widget compacto do cartão de resumo da lista de compras
 /// Optimizado para telas pequenas com layout de duas linhas
@@ -66,6 +67,15 @@ class ShoppingListSummaryCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+              ),
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 32),
+                icon: const Icon(Icons.sort, color: Colors.white, size: 22),
+                tooltip: 'Ordenar itens',
+                onPressed: controller.activeList == null
+                    ? null
+                    : () => showItemSortSheet(context),
               ),
               if (onRename != null)
                 IconButton(

@@ -308,6 +308,21 @@ void main() {
     expect(find.text('Sincronizado'), findsOneWidget);
   });
 
+  test('Favorito e ordem dos itens têm descrições próprias', () {
+    String describe(Map<String, dynamic> payload) => describeOperation(
+      syncOperation(PendingOperationType.updateList, {
+        'listId': 'l',
+        ...payload,
+      }),
+      (_) => 'Feira',
+    );
+    expect(
+      describe({'ordenacao': 'a_z'}),
+      'Mudar a ordem dos itens da lista "Feira"',
+    );
+    expect(describe({'favorita': true}), 'Mudar o favorito da lista "Feira"');
+  });
+
   test('Motivos em linguagem simples', () {
     String reason(PendingOperationType type, String error) =>
         describeError(syncOperation(type, {}).copyWith(error: error));
